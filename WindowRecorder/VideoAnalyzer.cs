@@ -86,6 +86,7 @@ internal static class VideoAnalyzer
 
         ApplyScreenLagRisk(samples, sampleDelta);
         ApplyInputLagRisk(samples, inputEvents);
+        ApplyTemporalExposureRisk(samples);
         progress?.Report(100);
         return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration));
     }
@@ -217,6 +218,54 @@ internal static class VideoAnalyzer
 
     private static bool IsMoving(AnalysisSample sample) =>
         sample.VisualDifference >= 1.5 || sample.Movement >= 2.0 || sample.Rotation >= 3.0;
+
+    private static void ApplyTemporalExposureRisk(List<AnalysisSample> samples)
+    {
+        if (samples.Count < 3) return;
+        double[] originalRisk = samples.Select(x => x.Risk).ToArray();
+
+        for (int i = 0; i < samples.Count; i++)
+        {
+            double now = samples[i].TimeSeconds;
+            int start = i;
+            while (start > 0 && now - samples[start - 1].TimeSeconds <= 2.0) start--;
+
+            int activeCount = 0;
+            int peakCount = 0;
+            double weightedPeak = originalRisk[i];
+            double riskSum = 0;
+            for (int j = start; j <= i; j++)
+            {
+                AnalysisSample candidate = samples[j];
+                bool active = originalRisk[j] >= 28 || candidate.Movement >= 4 ||
+                              candidate.Rotation >= 6 || candidate.Shake >= 15;
+                if (active) activeCount++;
+                riskSum += originalRisk[j];
+
+                double age = now - candidate.TimeSeconds;
+                weightedPeak = Math.Max(weightedPeak, originalRisk[j] * Math.Max(0.55, 1.0 - age * 0.22));
+                bool localPeak = originalRisk[j] >= 28 &&
+                                 (j == start || originalRisk[j] >= originalRisk[j - 1]) &&
+                                 (j == i || originalRisk[j] > originalRisk[j + 1]);
+                if (localPeak) peakCount++;
+            }
+
+            int count = i - start + 1;
+            double activeRatio = activeCount / (double)count;
+            double average = riskSum / count;
+            double repetitionScore = Math.Clamp((peakCount - 1) * 18 + activeRatio * 55, 0, 100);
+            if (peakCount < 2 && activeRatio < 0.45) repetitionScore = 0;
+
+            double accumulated = Math.Max(
+                originalRisk[i],
+                Math.Max(weightedPeak * 0.88, average + repetitionScore * 0.38));
+            samples[i] = samples[i] with
+            {
+                Risk = Math.Clamp(accumulated, 0, 100),
+                RepeatedMotionScore = repetitionScore
+            };
+        }
+    }
 
     private static double Clamp01(double value) => Math.Clamp(value, 0, 1);
 }

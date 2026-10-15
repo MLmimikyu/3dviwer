@@ -9,7 +9,8 @@ internal sealed record AnalysisSample(
     double BrightnessChange,
     double VisualDifference,
     double? InputLagMilliseconds = null,
-    double? ScreenLagMilliseconds = null);
+    double? ScreenLagMilliseconds = null,
+    double RepeatedMotionScore = 0);
 
 internal sealed record RiskSegment(double StartSeconds, double EndSeconds, double PeakRisk);
 

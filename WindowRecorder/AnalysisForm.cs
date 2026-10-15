@@ -26,9 +26,22 @@ internal sealed class AnalysisForm : Form
         {
             AutoSize = true,
             ForeColor = Color.DimGray,
-            Text = "초록: 낮음  ·  주황: 주의  ·  빨강: 높음    (위험도 55 이상이 이어지는 구간을 표시합니다.)"
+            Text = "초록: 낮음  ·  주황: 주의  ·  빨강: 높음    그래프를 클릭하면 해당 시간의 수치를 볼 수 있습니다."
         };
         var timeline = new RiskTimeline { Analysis = analysis, Dock = DockStyle.Fill, MinimumSize = new Size(300, 190) };
+        var selectedTime = new Label
+        {
+            AutoSize = true,
+            ForeColor = Color.FromArgb(35, 75, 135),
+            Font = new Font(Font, FontStyle.Bold),
+            Text = "선택 시간: 그래프를 클릭하세요"
+        };
+        timeline.SampleSelected += sample =>
+        {
+            string inputLag = sample.InputLagMilliseconds.HasValue ? $" · 인풋렉 {sample.InputLagMilliseconds:0}ms" : "";
+            string screenLag = sample.ScreenLagMilliseconds.HasValue ? $" · 화면 랙 {sample.ScreenLagMilliseconds:0}ms" : "";
+            selectedTime.Text = $"선택 시간 {FormatPreciseTime(sample.TimeSeconds)} · 위험도 {sample.Risk:0}/100" + inputLag + screenLag;
+        };
 
         var list = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true };
         list.Columns.Add("위험 구간", 190);
@@ -51,7 +64,8 @@ internal sealed class AnalysisForm : Form
         var openButton = new Button { Text = "영상 파일 열기", AutoSize = true };
         openButton.Click += (_, _) => Process.Start(new ProcessStartInfo(analysis.FilePath) { UseShellExecute = true });
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), RowCount = 5 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), RowCount = 6 };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 46));
@@ -59,9 +73,10 @@ internal sealed class AnalysisForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(summary, 0, 0);
         layout.Controls.Add(explanation, 0, 1);
-        layout.Controls.Add(timeline, 0, 2);
-        layout.Controls.Add(list, 0, 3);
-        layout.Controls.Add(openButton, 0, 4);
+        layout.Controls.Add(selectedTime, 0, 2);
+        layout.Controls.Add(timeline, 0, 3);
+        layout.Controls.Add(list, 0, 4);
+        layout.Controls.Add(openButton, 0, 5);
         Controls.Add(layout);
     }
 
@@ -75,16 +90,22 @@ internal sealed class AnalysisForm : Form
             ("화면 흔들림", samples.Average(x => x.Shake) / 80),
             ("밝기 급변", samples.Average(x => x.BrightnessChange) / 55),
             ("높은 인풋렉", samples.Where(x => x.InputLagMilliseconds.HasValue).Select(x => x.InputLagMilliseconds!.Value / 250).DefaultIfEmpty(0).Average()),
-            ("화면 멈춤/프레임 랙", samples.Where(x => x.ScreenLagMilliseconds.HasValue).Select(x => x.ScreenLagMilliseconds!.Value / 500).DefaultIfEmpty(0).Average())
+            ("화면 멈춤/프레임 랙", samples.Where(x => x.ScreenLagMilliseconds.HasValue).Select(x => x.ScreenLagMilliseconds!.Value / 500).DefaultIfEmpty(0).Average()),
+            ("반복 급변/누적 자극", samples.Average(x => x.RepeatedMotionScore) / 100)
         };
         return string.Join(", ", causes.OrderByDescending(x => x.Item2).Take(2).Where(x => x.Item2 > 0.2).Select(x => x.Item1).DefaultIfEmpty("복합적인 화면 변화"));
     }
 
     internal static string FormatTime(double seconds) => TimeSpan.FromSeconds(Math.Max(0, seconds)).ToString(seconds >= 3600 ? @"hh\:mm\:ss" : @"mm\:ss");
+    internal static string FormatPreciseTime(double seconds) => TimeSpan.FromSeconds(Math.Max(0, seconds)).ToString(seconds >= 3600 ? @"hh\:mm\:ss\.ff" : @"mm\:ss\.ff");
 }
 
 internal sealed class RiskTimeline : Control
 {
+    private AnalysisSample? selectedSample;
+
+    public event Action<AnalysisSample>? SampleSelected;
+
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public VideoAnalysis? Analysis { get; init; }
@@ -93,6 +114,23 @@ internal sealed class RiskTimeline : Control
     {
         DoubleBuffered = true;
         BackColor = Color.White;
+        Cursor = Cursors.Hand;
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (Analysis is null || Analysis.Samples.Count == 0) return;
+        Rectangle plot = GetPlotRectangle();
+        if (!plot.Contains(e.Location)) return;
+
+        double clickedTime = Math.Clamp((e.X - plot.Left) / (double)plot.Width, 0, 1) * Analysis.DurationSeconds;
+        selectedSample = Analysis.Samples.MinBy(sample => Math.Abs(sample.TimeSeconds - clickedTime));
+        if (selectedSample is not null)
+        {
+            SampleSelected?.Invoke(selectedSample);
+            Invalidate();
+        }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -100,7 +138,7 @@ internal sealed class RiskTimeline : Control
         base.OnPaint(e);
         if (Analysis is null || Analysis.Samples.Count == 0) return;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        var plot = new Rectangle(48, 18, Math.Max(1, Width - 66), Math.Max(1, Height - 56));
+        Rectangle plot = GetPlotRectangle();
         using var gridPen = new Pen(Color.Gainsboro);
         for (int risk = 0; risk <= 100; risk += 25)
         {
@@ -123,5 +161,26 @@ internal sealed class RiskTimeline : Control
         string end = AnalysisForm.FormatTime(Analysis.DurationSeconds);
         var endSize = e.Graphics.MeasureString(end, Font);
         e.Graphics.DrawString(end, Font, Brushes.Gray, plot.Right - endSize.Width, plot.Bottom + 5);
+
+        if (selectedSample is not null)
+        {
+            float x = plot.Left + (float)(selectedSample.TimeSeconds / Math.Max(0.1, Analysis.DurationSeconds) * plot.Width);
+            float y = plot.Bottom - (float)(selectedSample.Risk / 100 * plot.Height);
+            using var markerPen = new Pen(Color.RoyalBlue, 2) { DashStyle = DashStyle.Dash };
+            e.Graphics.DrawLine(markerPen, x, plot.Top, x, plot.Bottom);
+            e.Graphics.FillEllipse(Brushes.RoyalBlue, x - 5, y - 5, 10, 10);
+
+            string label = $"{AnalysisForm.FormatPreciseTime(selectedSample.TimeSeconds)}  위험도 {selectedSample.Risk:0}";
+            SizeF labelSize = e.Graphics.MeasureString(label, Font);
+            float boxX = Math.Clamp(x - labelSize.Width / 2 - 6, plot.Left, plot.Right - labelSize.Width - 12);
+            float boxY = Math.Max(plot.Top, y - labelSize.Height - 16);
+            var box = new RectangleF(boxX, boxY, labelSize.Width + 12, labelSize.Height + 8);
+            using var boxBrush = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
+            e.Graphics.FillRectangle(boxBrush, box);
+            e.Graphics.DrawRectangle(Pens.RoyalBlue, Rectangle.Round(box));
+            e.Graphics.DrawString(label, Font, Brushes.MidnightBlue, box.X + 6, box.Y + 4);
+        }
     }
+
+    private Rectangle GetPlotRectangle() => new(48, 18, Math.Max(1, Width - 66), Math.Max(1, Height - 56));
 }
