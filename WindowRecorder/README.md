@@ -40,3 +40,7 @@ dotnet publish .\WindowRecorder.csproj -c Release -r win-x64 --self-contained tr
 - 시스템 소리와 마이크는 현재 녹음하지 않습니다.
 - 분석 점수는 영상 기반의 상대적 휴리스틱 지표이며 의학적 진단 결과가 아닙니다.
 - 인풋렉 분석은 입력 내용이나 키 문자열을 저장하지 않으며, 이동 조작의 시각만 MP4 옆의 `.inputs.json`에 보관합니다.
+
+## 테스트 영상
+
+저장소의 `test-videos/recording-2026-10-15-13-13-51.mp4`를 **기존 MP4 분석** 버튼으로 불러오면 분석 기능을 시험할 수 있습니다.
