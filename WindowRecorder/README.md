@@ -1,0 +1,40 @@
+# 창 녹화기
+
+Windows에서 선택한 창을 MP4(H.264)로 녹화하는 C# WinForms 프로그램입니다.
+
+## 기능
+
+- 특정 창 선택 및 목록 새로고침
+- 마우스 커서 포함 여부 선택
+- `F8`: 녹화 시작
+- `F9`: 일시정지/계속
+- `F10`: 녹화 정지 및 MP4 저장
+- 화면 버튼으로 시작, 일시정지, 정지
+- 녹화 완료 직후 로컬 자동 분석
+- 카메라 이동, 회전, 흔들림, 밝기 급변 기반의 3D 멀미 위험도
+- 위험도 색상 타임라인과 고위험 구간/주요 원인 목록
+- 입력 시각과 화면 반응을 비교한 인풋렉 추정 및 위험도 반영
+- 반복 프레임과 순간 멈춤을 이용한 화면 랙 감지 및 위험도 반영
+- 기존 MP4 파일 수동 분석
+
+## 실행
+
+```powershell
+dotnet run --project .\WindowRecorder.csproj
+```
+
+## 배포 파일 만들기
+
+```powershell
+dotnet publish .\WindowRecorder.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+```
+
+출력은 `bin\x64\Release\net8.0-windows\win-x64\publish`에 생성됩니다.
+
+## 참고
+
+- 녹화할 창을 최소화하면 Windows가 해당 창의 프레임 제공을 중단할 수 있습니다.
+- Windows N/KN 에디션에서는 Microsoft Media Feature Pack이 필요할 수 있습니다.
+- 시스템 소리와 마이크는 현재 녹음하지 않습니다.
+- 분석 점수는 영상 기반의 상대적 휴리스틱 지표이며 의학적 진단 결과가 아닙니다.
+- 인풋렉 분석은 입력 내용이나 키 문자열을 저장하지 않으며, 이동 조작의 시각만 MP4 옆의 `.inputs.json`에 보관합니다.

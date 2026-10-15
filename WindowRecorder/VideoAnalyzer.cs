@@ -1,0 +1,222 @@
+using OpenCvSharp;
+
+namespace WindowRecorder;
+
+internal static class VideoAnalyzer
+{
+    private const double SamplesPerSecond = 10.0;
+
+    public static Task<VideoAnalysis> AnalyzeAsync(string path, IReadOnlyList<double>? inputEvents = null, IProgress<int>? progress = null, CancellationToken cancellationToken = default) =>
+        Task.Run(() => Analyze(path, inputEvents, progress, cancellationToken), cancellationToken);
+
+    private static VideoAnalysis Analyze(string path, IReadOnlyList<double>? inputEvents, IProgress<int>? progress, CancellationToken cancellationToken)
+    {
+        using var capture = new VideoCapture(path);
+        if (!capture.IsOpened()) throw new InvalidOperationException("MP4 파일을 열 수 없습니다.");
+
+        double fps = capture.Fps;
+        if (!double.IsFinite(fps) || fps <= 0) fps = 30;
+        long frameCount = capture.FrameCount;
+        double duration = frameCount > 0 ? frameCount / fps : 0;
+        int frameStep = Math.Max(1, (int)Math.Round(fps / SamplesPerSecond));
+        double sampleDelta = frameStep / fps;
+
+        var samples = new List<AnalysisSample>();
+        using var frame = new Mat();
+        using var resized = new Mat();
+        Mat? previousGray = null;
+        double previousBrightness = 0;
+        double previousVx = 0;
+        double previousVy = 0;
+        long index = 0;
+
+        try
+        {
+            while (capture.Read(frame))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (frame.Empty()) break;
+                if (index++ % frameStep != 0) continue;
+
+                double scale = Math.Min(1.0, 480.0 / frame.Width);
+                Cv2.Resize(frame, resized, new OpenCvSharp.Size(), scale, scale, InterpolationFlags.Area);
+                using var gray = new Mat();
+                Cv2.CvtColor(resized, gray, ColorConversionCodes.BGR2GRAY);
+                double brightness = Cv2.Mean(gray).Val0;
+                double time = (index - 1) / fps;
+
+                if (previousGray is not null)
+                {
+                    using var difference = new Mat();
+                    Cv2.Absdiff(previousGray, gray, difference);
+                    double visualDifference = Cv2.Mean(difference).Val0;
+                    var motion = MeasureMotion(previousGray, gray, sampleDelta);
+                    double diagonal = Math.Sqrt(gray.Width * gray.Width + gray.Height * gray.Height);
+                    double movement = 100.0 * Math.Sqrt(motion.Vx * motion.Vx + motion.Vy * motion.Vy) / diagonal / sampleDelta;
+                    double rotation = Math.Abs(motion.RotationDegrees) / sampleDelta;
+                    double acceleration = Math.Sqrt(Math.Pow(motion.Vx - previousVx, 2) + Math.Pow(motion.Vy - previousVy, 2));
+                    double shake = 100.0 * acceleration / diagonal / (sampleDelta * sampleDelta);
+                    double brightnessChange = Math.Abs(brightness - previousBrightness) / sampleDelta;
+
+                    double movementScore = Clamp01(movement / 25.0);
+                    double rotationScore = Clamp01(rotation / 55.0);
+                    double shakeScore = Clamp01(shake / 80.0);
+                    double brightnessScore = Clamp01(brightnessChange / 55.0);
+                    double risk = 100.0 * Clamp01(
+                        movementScore * 0.36 +
+                        rotationScore * 0.32 +
+                        shakeScore * 0.22 +
+                        brightnessScore * 0.10);
+
+                    samples.Add(new AnalysisSample(time, risk, movement, rotation, shake, brightnessChange, visualDifference));
+                    previousVx = motion.Vx;
+                    previousVy = motion.Vy;
+                }
+
+                previousGray?.Dispose();
+                previousGray = gray.Clone();
+                previousBrightness = brightness;
+                if (frameCount > 0) progress?.Report((int)Math.Clamp(index * 100 / frameCount, 0, 100));
+            }
+        }
+        finally
+        {
+            previousGray?.Dispose();
+        }
+
+        ApplyScreenLagRisk(samples, sampleDelta);
+        ApplyInputLagRisk(samples, inputEvents);
+        progress?.Report(100);
+        return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration));
+    }
+
+    private static (double Vx, double Vy, double RotationDegrees) MeasureMotion(Mat previous, Mat current, double delta)
+    {
+        Point2f[] points = Cv2.GoodFeaturesToTrack(previous, 250, 0.01, 8, null!, 3, false, 0.04);
+        if (points.Length < 8) return (0, 0, 0);
+
+        Point2f[] nextPoints = Array.Empty<Point2f>();
+        Cv2.CalcOpticalFlowPyrLK(
+            previous, current, points,
+            ref nextPoints, out byte[] status, out float[] errors,
+            new OpenCvSharp.Size(21, 21), 3,
+            new TermCriteria(CriteriaTypes.Count | CriteriaTypes.Eps, 30, 0.01),
+            OpticalFlowFlags.None, 0.0001);
+        var from = new List<Point2f>();
+        var to = new List<Point2f>();
+        for (int i = 0; i < status.Length; i++)
+        {
+            if (status[i] == 0) continue;
+            if (Math.Abs(nextPoints[i].X - points[i].X) > current.Width * 0.3) continue;
+            if (Math.Abs(nextPoints[i].Y - points[i].Y) > current.Height * 0.3) continue;
+            from.Add(points[i]);
+            to.Add(nextPoints[i]);
+        }
+        if (from.Count < 6) return (0, 0, 0);
+
+        using var fromInput = InputArray.Create(from.ToArray());
+        using var toInput = InputArray.Create(to.ToArray());
+        using var transform = Cv2.EstimateAffinePartial2D(fromInput, toInput, null, RobustEstimationAlgorithms.RANSAC);
+        if (transform is null || transform.Empty()) return (MedianDelta(from, to, true), MedianDelta(from, to, false), 0);
+        double vx = transform.At<double>(0, 2);
+        double vy = transform.At<double>(1, 2);
+        double rotation = Math.Atan2(transform.At<double>(1, 0), transform.At<double>(0, 0)) * 180.0 / Math.PI;
+        return (vx, vy, rotation);
+    }
+
+    private static double MedianDelta(List<Point2f> from, List<Point2f> to, bool xAxis)
+    {
+        var values = from.Select((point, i) => xAxis ? to[i].X - point.X : to[i].Y - point.Y).OrderBy(x => x).ToArray();
+        return values[values.Length / 2];
+    }
+
+    private static IReadOnlyList<RiskSegment> FindRiskSegments(IReadOnlyList<AnalysisSample> samples, double duration)
+    {
+        var result = new List<RiskSegment>();
+        int start = -1;
+        double peak = 0;
+        for (int i = 0; i <= samples.Count; i++)
+        {
+            bool risky = i < samples.Count && samples[i].Risk >= 55;
+            if (risky)
+            {
+                if (start < 0) start = i;
+                peak = Math.Max(peak, samples[i].Risk);
+            }
+            else if (start >= 0)
+            {
+                double from = samples[start].TimeSeconds;
+                double to = i < samples.Count ? samples[Math.Max(start, i - 1)].TimeSeconds : duration;
+                if (to - from >= 0.35) result.Add(new RiskSegment(from, to, peak));
+                start = -1;
+                peak = 0;
+            }
+        }
+        return result;
+    }
+
+    private static void ApplyInputLagRisk(List<AnalysisSample> samples, IReadOnlyList<double>? inputEvents)
+    {
+        if (inputEvents is null || inputEvents.Count == 0 || samples.Count == 0) return;
+        foreach (double inputTime in inputEvents)
+        {
+            int responseIndex = samples.FindIndex(x =>
+                x.TimeSeconds >= inputTime && x.TimeSeconds <= inputTime + 0.8 &&
+                (x.Movement >= 3 || x.Rotation >= 4 || x.Shake >= 8));
+            if (responseIndex < 0) continue; // 화면 반응과 연결할 수 없는 입력은 제외
+
+            double lagMs = Math.Max(0, (samples[responseIndex].TimeSeconds - inputTime) * 1000);
+            if (lagMs > 800) continue;
+            AnalysisSample sample = samples[responseIndex];
+            double lagScore = Clamp01((lagMs - 50) / 200.0);
+            double adjustedRisk = Math.Clamp(sample.Risk + lagScore * 30, 0, 100);
+            double? currentLag = sample.InputLagMilliseconds;
+            samples[responseIndex] = sample with
+            {
+                Risk = adjustedRisk,
+                InputLagMilliseconds = currentLag.HasValue ? Math.Max(currentLag.Value, lagMs) : lagMs
+            };
+        }
+    }
+
+    private static void ApplyScreenLagRisk(List<AnalysisSample> samples, double sampleDelta)
+    {
+        int index = 0;
+        while (index < samples.Count)
+        {
+            if (!IsFrozen(samples[index]))
+            {
+                index++;
+                continue;
+            }
+
+            int start = index;
+            while (index < samples.Count && IsFrozen(samples[index])) index++;
+            int end = index - 1;
+            double lagMs = (end - start + 1) * sampleDelta * 1000;
+            bool movingBefore = start > 0 && IsMoving(samples[start - 1]);
+            bool movingAfter = index < samples.Count && IsMoving(samples[index]);
+
+            // 정적인 메뉴/장면은 제외하고, 움직임 중 프레임이 멈춘 경우만 화면 랙으로 판정한다.
+            if (lagMs < 180 || (!movingBefore && !movingAfter)) continue;
+            double lagScore = Clamp01((lagMs - 150) / 500.0);
+            for (int i = start; i <= end; i++)
+            {
+                AnalysisSample sample = samples[i];
+                samples[i] = sample with
+                {
+                    Risk = Math.Clamp(sample.Risk + lagScore * 35, 0, 100),
+                    ScreenLagMilliseconds = lagMs
+                };
+            }
+        }
+    }
+
+    private static bool IsFrozen(AnalysisSample sample) =>
+        sample.VisualDifference < 0.45 && sample.Movement < 0.35 && sample.Rotation < 0.5;
+
+    private static bool IsMoving(AnalysisSample sample) =>
+        sample.VisualDifference >= 1.5 || sample.Movement >= 2.0 || sample.Rotation >= 3.0;
+
+    private static double Clamp01(double value) => Math.Clamp(value, 0, 1);
+}
