@@ -2,6 +2,9 @@
 **/obj/
 .dotnet-cli/
 WindowRecorder/portable-publish/
+CalmFilter/portable-publish/
+CalmFilter/color-publish/
+tmp/
 WindowRecorder-singlefile-broken.exe
 *.user
 *.suo
