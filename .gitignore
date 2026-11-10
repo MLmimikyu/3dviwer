@@ -4,6 +4,7 @@
 WindowRecorder/portable-publish/
 CalmFilter/portable-publish/
 CalmFilter/color-publish/
+MouseSmootherWindows/publish/
 tmp/
 WindowRecorder-singlefile-broken.exe
 *.user

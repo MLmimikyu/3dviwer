@@ -13,7 +13,18 @@ internal sealed record CalmSettings(
     int ReferenceSize,
     string ReferenceColor);
 
-internal sealed record SceneColorInfo(double Brightness, double Red, double Green, double Blue, bool CaptureSucceeded)
+internal sealed record SceneColorInfo(
+    double Brightness,
+    double Red,
+    double Green,
+    double Blue,
+    double ShadowRatio,
+    double HighlightRatio,
+    double Saturation,
+    Color DominantColor,
+    double Confidence,
+    bool CaptureSucceeded)
 {
-    public double BlueBias => Blue - (Red + Green) / 2.0;
+    public double BlueBias => Blue - Red;
+    public double WarmBias => Red - Blue;
 }

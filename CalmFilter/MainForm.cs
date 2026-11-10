@@ -182,9 +182,11 @@ public sealed class MainForm : Form
             }
             smoothedScene = Smooth(smoothedScene, scene);
             var filter = CalculateFilter(smoothedScene);
-            sceneLabel.Text = $"밝기 {smoothedScene.Brightness:0}  RGB {smoothedScene.Red:0}/{smoothedScene.Green:0}/{smoothedScene.Blue:0}";
+            string sceneType = ClassifyScene(smoothedScene);
+            sceneLabel.Text = $"인식: {sceneType} · 밝기 {smoothedScene.Brightness:0} · " +
+                              $"어두운 영역 {smoothedScene.ShadowRatio:P0} · 대표색 신뢰도 {smoothedScene.Confidence:P0}";
             correctionLabel.Text = $"현재 보정: {filter.Description}";
-            colorPreview.BackColor = filter.Color;
+            colorPreview.BackColor = smoothedScene.DominantColor;
             if (overlay is not null)
             {
                 overlay.ShowReferencePoint = referencePoint.Checked;
@@ -200,20 +202,30 @@ public sealed class MainForm : Form
         string mode = colorMode.SelectedItem?.ToString() ?? "자동 균형";
         if (mode == "따뜻한 색상 고정") return (Color.FromArgb(255, 205, 145), 0.04 + amount * 0.15, "따뜻한 색상");
         if (mode == "블루라이트 감소") return (Color.FromArgb(255, 190, 115), 0.04 + amount * 0.18, "청색 감소");
-        bool dark = scene.Brightness < (double)darkThreshold.Value;
+        bool dark = scene.Brightness < (double)darkThreshold.Value || scene.ShadowRatio > 0.58;
         if (mode == "어두운 장면 밝힘" || dark)
         {
             double darkness = Math.Clamp(((double)darkThreshold.Value - scene.Brightness) / Math.Max(20, (double)darkThreshold.Value), 0, 1);
             return (Color.FromArgb(255, 239, 210), 0.03 + amount * (0.07 + darkness * 0.11), dark ? "암부 밝기·색온도 보정" : "약한 암부 보정");
         }
-        if (scene.BlueBias > 8)
+        if (scene.BlueBias > 12 && scene.Saturation > 0.16)
         {
             double blueAmount = Math.Clamp(scene.BlueBias / 45.0, 0, 1);
             return (Color.FromArgb(255, 194, 125), 0.025 + amount * (0.05 + blueAmount * 0.11), "차가운 화면 온도 보정");
         }
-        if (scene.Brightness > 185)
+        if (scene.Brightness > 185 || scene.HighlightRatio > 0.32)
             return (Color.FromArgb(72, 58, 45), 0.02 + amount * 0.08, "밝은 화면 눈부심 완화");
         return (Color.FromArgb(246, 228, 198), 0.025 + amount * 0.04, "중립 유지");
+    }
+
+    private static string ClassifyScene(SceneColorInfo scene)
+    {
+        if (scene.ShadowRatio > 0.65 || scene.Brightness < 58) return "매우 어두운 장면";
+        if (scene.HighlightRatio > 0.35 || scene.Brightness > 190) return "고휘도 장면";
+        if (scene.BlueBias > 18 && scene.Saturation > 0.18) return "차가운 청색 장면";
+        if (scene.WarmBias > 18 && scene.Saturation > 0.18) return "따뜻한 적색 장면";
+        if (scene.Saturation < 0.12) return "저채도/회색 장면";
+        return "균형 잡힌 색상 장면";
     }
 
     private static SceneColorInfo Smooth(SceneColorInfo? previous, SceneColorInfo current)
@@ -224,8 +236,19 @@ public sealed class MainForm : Form
             previous.Brightness + (current.Brightness - previous.Brightness) * rate,
             previous.Red + (current.Red - previous.Red) * rate,
             previous.Green + (current.Green - previous.Green) * rate,
-            previous.Blue + (current.Blue - previous.Blue) * rate, true);
+            previous.Blue + (current.Blue - previous.Blue) * rate,
+            previous.ShadowRatio + (current.ShadowRatio - previous.ShadowRatio) * rate,
+            previous.HighlightRatio + (current.HighlightRatio - previous.HighlightRatio) * rate,
+            previous.Saturation + (current.Saturation - previous.Saturation) * rate,
+            BlendColor(previous.DominantColor, current.DominantColor, rate),
+            previous.Confidence + (current.Confidence - previous.Confidence) * rate,
+            true);
     }
+
+    private static Color BlendColor(Color previous, Color current, double rate) => Color.FromArgb(
+        (int)(previous.R + (current.R - previous.R) * rate),
+        (int)(previous.G + (current.G - previous.G) * rate),
+        (int)(previous.B + (current.B - previous.B) * rate));
 
     private string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CalmFilter", "settings.json");
 
