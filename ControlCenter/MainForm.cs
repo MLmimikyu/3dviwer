@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using ControlCenter.Modules;
 
@@ -13,8 +12,8 @@ internal sealed record WindowChoice(IntPtr Handle, string Title)
 public sealed class MainForm : Form
 {
     private static readonly Color Base = Color.FromArgb(26, 36, 56);
-    private static readonly Color Surface = Color.FromArgb(226, 34, 47, 70);
-    private static readonly Color Card = Color.FromArgb(226, 44, 60, 87);
+    private static readonly Color Surface = Color.FromArgb(34, 47, 70);
+    private static readonly Color Card = Color.FromArgb(44, 60, 87);
     private static readonly Color TextMain = Color.FromArgb(245, 248, 255);
     private static readonly Color TextMuted = Color.FromArgb(187, 201, 223);
     private static readonly Color Accent = Color.FromArgb(107, 164, 255);
@@ -24,7 +23,7 @@ public sealed class MainForm : Form
     private readonly Label targetMessage = new() { AutoSize = true, ForeColor = TextMuted, Font = new Font("Segoe UI", 8F) };
     private readonly Button refreshButton = new() { Text = "↻", Width = 34, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
     private readonly Button[] tabs = new Button[4];
-    private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false, Margin = Padding.Empty };
+    private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = Base, Visible = false, Margin = Padding.Empty };
     private readonly Panel[] pages = new Panel[4];
     private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
     private readonly Panel fovModuleHost = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
@@ -89,7 +88,7 @@ public sealed class MainForm : Form
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        shell.BackColor = Color.Transparent;
+        shell.BackColor = Base;
         Controls.Add(shell);
 
         shell.Controls.Add(BuildTitleBar(out minimizeButton, out expandButton, out closeButton), 0, 0);
@@ -513,21 +512,6 @@ public sealed class MainForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        ApplyBackdrop();
-    }
-
-    private void ApplyBackdrop()
-    {
-        try
-        {
-            int backdropType = 3; // DWM acrylic/transient backdrop; text and controls remain fully opaque.
-            DwmSetWindowAttribute(Handle, 38, ref backdropType, sizeof(int));
-            int darkMode = 1;
-            DwmSetWindowAttribute(Handle, 20, ref darkMode, sizeof(int));
-            var margins = new Margins(-1, -1, -1, -1);
-            DwmExtendFrameIntoClientArea(Handle, ref margins);
-        }
-        catch { }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -595,20 +579,6 @@ public sealed class MainForm : Form
         if (path is not null && Directory.Exists(path)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Margins(int left, int right, int top, int bottom)
-    {
-        public int Left = left;
-        public int Right = right;
-        public int Top = top;
-        public int Bottom = bottom;
-    }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int valueSize);
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
 }
 
 internal sealed class GlassPanel : Panel
