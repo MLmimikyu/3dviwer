@@ -31,7 +31,9 @@ public sealed class MainForm : UserControl
     public bool IntegratedMode { get; set; }
     public bool IsRecording => recorder is not null;
     public bool IsPaused => paused;
-    public string RecordingStatus => statusLabel.Text;
+    public string RecordingStatus => statusLabel.Text.StartsWith("분석 완료 · 최고 위험도 ", StringComparison.Ordinal)
+        ? "분석 완료"
+        : statusLabel.Text;
     public string? OutputPath => outputPath;
     private IWin32Window DialogOwner => FindForm() is Form host ? host : this;
 

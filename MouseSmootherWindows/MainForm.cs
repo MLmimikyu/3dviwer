@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace MouseSmootherWindows;
 
 public sealed class MainForm : UserControl
@@ -5,11 +7,27 @@ public sealed class MainForm : UserControl
     private const int EmergencyHotkeyId = 1;
     private readonly NumericUpDown speed = new() { Minimum = 50, Maximum = 20000, Value = 5000, Increment = 250, Width = 110 };
     private readonly TrackBar speedSlider = new() { Minimum = 50, Maximum = 20000, Value = 5000, TickFrequency = 1000, Width = 330 };
+    private readonly ComboBox targetWindows = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
+    private readonly Button refreshWindowsButton = new() { Text = "창 새로고침", AutoSize = true };
+    private readonly FlowLayoutPanel windowRow = new() { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
     private readonly Button startButton = new() { Text = "속도 제한 시작", AutoSize = true };
     private readonly Button stopButton = new() { Text = "중지 / 원본 입력 복구 (Ctrl+Alt+F8)", AutoSize = true, Enabled = false };
-    private readonly Label status = new() { Text = "중지됨 - 원본 마우스 입력 전달", AutoSize = true };
+    private readonly Button rightTestButton = new() { Text = "오른쪽 이동 1초 테스트", AutoSize = true, Enabled = false };
+    private readonly Label status = new() { Text = "게임 창을 선택한 뒤 시작하세요.", AutoSize = true };
     private readonly MouseSmootherEngine engine;
-    public bool IntegratedMode { get; set; }
+    private readonly System.Windows.Forms.Timer foregroundTimer = new() { Interval = 250 };
+    private TableLayoutPanel? interfaceLayout;
+    private bool integratedMode;
+    private WindowChoice? selectedTarget;
+    public bool IntegratedMode
+    {
+        get => integratedMode;
+        set
+        {
+            integratedMode = value;
+            if (value) RemoveStandaloneWindowPicker();
+        }
+    }
     public bool IsActive => engine.IsActive;
     public int MaximumSpeed => (int)speed.Value;
 
@@ -27,7 +45,13 @@ public sealed class MainForm : UserControl
         speedSlider.ValueChanged += (_, _) => speed.Value = Math.Clamp(speedSlider.Value, (int)speed.Minimum, (int)speed.Maximum);
         startButton.Click += (_, _) => StartSmoothing();
         stopButton.Click += (_, _) => StopSmoothing();
+        rightTestButton.Click += (_, _) => StartRightwardDiagnostic();
+        refreshWindowsButton.Click += (_, _) => RefreshWindows();
+        targetWindows.SelectedIndexChanged += (_, _) => UpdateTargetWindow();
+        foregroundTimer.Tick += (_, _) => UpdateForegroundStatus();
         BuildInterface();
+        if (!IntegratedMode) RefreshWindows();
+        foregroundTimer.Start();
     }
 
     private void BuildInterface()
@@ -35,27 +59,33 @@ public sealed class MainForm : UserControl
         var heading = new Label { Text = "Mouse Smoother", Font = new Font(Font.FontFamily, 19, FontStyle.Bold), AutoSize = true };
         var description = new Label
         {
-            Text = "빠른 이동은 설정한 속도로 나눠 출력합니다. 입력 대기량은 최대 0.2초로 제한됩니다.",
+            Text = "최대 속도를 넘는 입력량도 보존해 설정한 속도로 끝까지 출력합니다.",
             ForeColor = Color.DimGray, AutoSize = true
         };
         var speedRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         speedRow.Controls.Add(new Label { Text = "최대 상대 이동량", AutoSize = true, Margin = new Padding(0, 7, 10, 0) });
         speedRow.Controls.Add(speed);
         speedRow.Controls.Add(new Label { Text = "counts/s", AutoSize = true, Margin = new Padding(4, 7, 0, 0) });
+        windowRow.Controls.Add(new Label { Text = "적용할 게임 창", AutoSize = true, Margin = new Padding(0, 7, 10, 0) });
+        windowRow.Controls.Add(targetWindows);
+        windowRow.Controls.Add(refreshWindowsButton);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         buttons.Controls.Add(startButton);
         buttons.Controls.Add(stopButton);
+        buttons.Controls.Add(rightTestButton);
         var warning = new Label
         {
-            Text = "안전: Ctrl+Alt+F8을 누르면 언제든 즉시 원본 마우스 입력으로 돌아갑니다.\nRaw Input을 직접 소비하는 게임은 원본 입력이 제한되지 않을 수 있습니다.\n경쟁 게임이나 안티치트가 작동하는 게임에서는 사용하지 마세요.",
+            Text = "안전: Ctrl+Alt+F8을 누르면 언제든 즉시 원본 마우스 입력으로 돌아갑니다.\n게임 안에서 적용하려면 게임 설정의 Raw Input을 끄세요.\n경쟁 게임이나 안티치트가 작동하는 게임에서는 사용하지 마세요.",
             ForeColor = Color.Firebrick, AutoSize = true
         };
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22), RowCount = 7, ColumnCount = 1 };
-        for (int i = 0; i < 6; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22), RowCount = 8, ColumnCount = 1 };
+        interfaceLayout = layout;
+        for (int i = 0; i < 7; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.Controls.Add(heading);
         layout.Controls.Add(description);
+        layout.Controls.Add(windowRow);
         layout.Controls.Add(speedRow);
         layout.Controls.Add(speedSlider);
         layout.Controls.Add(buttons);
@@ -64,14 +94,39 @@ public sealed class MainForm : UserControl
         Controls.Add(layout);
     }
 
+    private void RemoveStandaloneWindowPicker()
+    {
+        if (interfaceLayout is null || !interfaceLayout.Controls.Contains(windowRow)) return;
+        interfaceLayout.Controls.Remove(windowRow);
+        interfaceLayout.RowCount = 7;
+        interfaceLayout.RowStyles.Clear();
+        for (int i = 0; i < 6; i++) interfaceLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        interfaceLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        targetWindows.Items.Clear();
+        selectedTarget = null;
+        engine.TargetWindow = IntPtr.Zero;
+        startButton.Enabled = false;
+    }
+
     private void StartSmoothing()
     {
+        if (selectedTarget is not WindowChoice selected || !NativeMethods.IsWindow(selected.Handle))
+        {
+            status.Text = "적용할 게임 창을 선택하고 창 목록을 새로고침하세요.";
+            return;
+        }
+
         engine.MaxSpeed = (double)speed.Value;
+        engine.TargetWindow = selected.Handle;
         engine.Start();
-        status.Text = $"작동 중 - 최대 {speed.Value:0} counts/s";
-        status.ForeColor = Color.DarkGreen;
+        status.Text = "보정 시작 - 선택한 게임 창이 활성화되면 적용됩니다.";
+        status.ForeColor = Color.DarkOrange;
         startButton.Enabled = false;
         stopButton.Enabled = true;
+        rightTestButton.Enabled = true;
+        targetWindows.Enabled = false;
+        refreshWindowsButton.Enabled = false;
+        UpdateForegroundStatus();
     }
 
     private void StopSmoothing()
@@ -81,6 +136,118 @@ public sealed class MainForm : UserControl
         status.ForeColor = SystemColors.ControlText;
         startButton.Enabled = true;
         stopButton.Enabled = false;
+        rightTestButton.Enabled = false;
+        targetWindows.Enabled = true;
+        refreshWindowsButton.Enabled = true;
+        if (IntegratedMode) UpdateIdleStatus();
+        else UpdateTargetWindow();
+    }
+
+    private void RefreshWindows()
+    {
+        IntPtr previous = (targetWindows.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero;
+        targetWindows.BeginUpdate();
+        try
+        {
+            targetWindows.Items.Clear();
+            NativeMethods.EnumWindows((window, _) =>
+            {
+                if (!NativeMethods.IsWindowVisible(window)) return true;
+                NativeMethods.GetWindowThreadProcessId(window, out uint processId);
+                if (processId == (uint)Environment.ProcessId) return true;
+
+                int length = NativeMethods.GetWindowTextLength(window);
+                if (length <= 0) return true;
+                var title = new StringBuilder(length + 1);
+                NativeMethods.GetWindowText(window, title, title.Capacity);
+                string text = title.ToString().Trim();
+                if (text.Length > 0) targetWindows.Items.Add(new WindowChoice(window, text));
+                return true;
+            }, IntPtr.Zero);
+
+            int selectedIndex = -1;
+            for (int i = 0; i < targetWindows.Items.Count; i++)
+            {
+                if (targetWindows.Items[i] is WindowChoice choice && choice.Handle == previous)
+                {
+                    selectedIndex = i;
+                    break;
+                }
+            }
+            targetWindows.SelectedIndex = selectedIndex >= 0
+                ? selectedIndex
+                : (targetWindows.Items.Count > 0 ? 0 : -1);
+        }
+        finally
+        {
+            targetWindows.EndUpdate();
+        }
+
+        UpdateTargetWindow();
+    }
+
+    private void UpdateTargetWindow()
+    {
+        selectedTarget = targetWindows.SelectedItem as WindowChoice;
+        engine.TargetWindow = selectedTarget?.Handle ?? IntPtr.Zero;
+        UpdateIdleStatus();
+    }
+
+    private void UpdateIdleStatus()
+    {
+        if (!engine.IsActive)
+        {
+            startButton.Enabled = selectedTarget is not null;
+            status.Text = selectedTarget is null
+                ? "게임 창을 선택한 뒤 시작하세요."
+                : $"선택됨 - {selectedTarget.Title} (이 창이 활성일 때만 보정)";
+            status.ForeColor = SystemColors.ControlText;
+        }
+    }
+
+    public void UseSharedWindow(IntPtr handle, string title)
+    {
+        selectedTarget = handle == IntPtr.Zero ? null : new WindowChoice(handle, title);
+        engine.TargetWindow = handle;
+        UpdateIdleStatus();
+    }
+
+    public void StartRightwardDiagnostic()
+    {
+        try
+        {
+            engine.StartRightwardDiagnostic();
+            status.Text = "오른쪽 테스트 대기 중 - 선택한 게임 창으로 전환하세요.";
+            status.ForeColor = Color.DarkOrange;
+        }
+        catch (InvalidOperationException exception)
+        {
+            status.Text = exception.Message;
+            status.ForeColor = Color.Firebrick;
+        }
+    }
+
+    private void UpdateForegroundStatus()
+    {
+        if (!engine.IsActive) return;
+        var selected = selectedTarget;
+        if (selected is null || !NativeMethods.IsWindow(selected.Handle))
+        {
+            status.Text = "선택한 창이 닫혔습니다. 중지 후 창을 다시 선택하세요.";
+            status.ForeColor = Color.Firebrick;
+            return;
+        }
+
+        bool isTargetForeground = NativeMethods.GetForegroundWindow() == selected.Handle;
+        status.Text = isTargetForeground
+            ? $"보정 중 - {selected.Title} · 최대 {speed.Value:0} counts/s"
+            : $"대기 중 - {selected.Title} 창 안에서만 보정합니다.";
+        status.ForeColor = isTargetForeground ? Color.DarkGreen : Color.DarkOrange;
+    }
+
+    private sealed record WindowChoice(IntPtr Handle, string Title)
+    {
+        public override string ToString() => Title;
     }
 
     public void SetMaximumSpeed(int value)
@@ -116,7 +283,11 @@ public sealed class MainForm : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) engine.Dispose();
+        if (disposing)
+        {
+            foregroundTimer.Dispose();
+            engine.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

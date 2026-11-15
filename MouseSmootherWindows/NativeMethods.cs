@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace MouseSmootherWindows;
 
@@ -19,6 +20,8 @@ internal static class NativeMethods
     internal const ushort HidUsagePageGeneric = 0x01;
     internal const ushort HidUsageMouse = 0x02;
     internal const ushort MouseMoveAbsolute = 0x0001;
+
+    internal delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
 
     internal delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
 
@@ -135,4 +138,28 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern uint GetRawInputData(
         IntPtr rawInput, uint command, IntPtr data, ref uint size, uint headerSize);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool IsWindow(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern int GetWindowTextLength(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern int GetWindowText(IntPtr window, StringBuilder text, int maxCount);
+
+    [DllImport("user32.dll")]
+    internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetForegroundWindow();
 }

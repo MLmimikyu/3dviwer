@@ -22,6 +22,7 @@ public sealed class MainForm : Form
     private readonly ComboBox targetPicker = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, IntegralHeight = false, Font = new Font("Segoe UI", 9F) };
     private readonly Label targetMessage = new() { AutoSize = true, ForeColor = TextMuted, Font = new Font("Segoe UI", 8F) };
     private readonly Button refreshButton = new() { Text = "↻", Width = 34, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
+    private readonly Button correctionToggle = new() { Text = "모두 켜기", Width = 96, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Enabled = false };
     private readonly Button[] tabs = new Button[4];
     private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = Base, Visible = false, Margin = Padding.Empty };
     private readonly Panel[] pages = new Panel[4];
@@ -42,9 +43,10 @@ public sealed class MainForm : Form
     private readonly CheckBox referencePoint = new() { Text = "중앙 기준점 표시", Checked = true, AutoSize = true, ForeColor = TextMain, BackColor = Color.Transparent };
     private readonly Button colorFilterButton;
     private readonly Label filterStatus = new() { AutoSize = true, ForeColor = TextMuted };
-    private readonly TrackBar mouseSpeed = new() { Minimum = 50, Maximum = 5000, Value = 500, TickFrequency = 250, Width = 310 };
+    private readonly TrackBar mouseSpeed = new() { Minimum = 50, Maximum = 20000, Value = 5000, TickFrequency = 1000, Width = 310 };
     private readonly Label mouseSpeedValue = new() { AutoSize = true, ForeColor = Accent, Font = new Font("Segoe UI", 11F, FontStyle.Bold) };
     private readonly Button mouseToggleButton;
+    private readonly Button mouseRightTestButton;
     private readonly CheckBox cursorCapture = new() { Text = "마우스 커서 포함", Checked = true, AutoSize = true, ForeColor = TextMain, BackColor = Color.Transparent };
     private readonly Button recordStart = null!;
     private readonly Button recordPause = null!;
@@ -80,6 +82,7 @@ public sealed class MainForm : Form
         colorMode.SelectedIndex = 0;
         colorFilterButton = AccentButton("보정 켜기");
         mouseToggleButton = AccentButton("마우스 보정 시작");
+        mouseRightTestButton = QuietButton("오른쪽 이동 1초 테스트");
         recordStart = AccentButton("● 녹화 시작");
         recordPause = QuietButton("일시정지");
         recordStop = QuietButton("■ 녹화 정지");
@@ -111,6 +114,7 @@ public sealed class MainForm : Form
         calm.RequireSharedWindow();
 
         refreshButton.Click += (_, _) => RefreshTargets();
+        correctionToggle.Click += (_, _) => ToggleAllCorrections();
         targetPicker.SelectedIndexChanged += (_, _) => OnTargetSelected();
         colorMode.SelectedIndexChanged += (_, _) => ApplyColorSettings();
         brightnessStrength.ValueChanged += (_, _) => ApplyColorSettings();
@@ -124,13 +128,14 @@ public sealed class MainForm : Form
         mouseSpeed.ValueChanged += (_, _) =>
         {
             mouse.SetMaximumSpeed(mouseSpeed.Value);
-            mouseSpeedValue.Text = $"{mouseSpeed.Value:N0} px/s";
+            mouseSpeedValue.Text = $"{mouseSpeed.Value:N0} counts/s";
         };
         mouseToggleButton.Click += (_, _) =>
         {
             mouse.SetCorrectionActive(!mouse.IsActive);
             UpdateMouseButton();
         };
+        mouseRightTestButton.Click += (_, _) => mouse.StartRightwardDiagnostic();
         recordStart.Click += (_, _) => recorder.StartSelectedRecording();
         recordPause.Click += (_, _) => recorder.ToggleRecordingPause();
         recordStop.Click += (_, _) => recorder.StopActiveRecording();
@@ -153,8 +158,7 @@ public sealed class MainForm : Form
         {
             if (!recorder.ConfirmShutdown()) { e.Cancel = true; return; }
             stateTimer.Stop();
-            calm.SetFilterEnabled(false);
-            mouse.SetCorrectionActive(false);
+            SetAllCorrections(false);
             foreach (var view in pluginViews.Values) view.Dispose();
         };
     }
@@ -195,10 +199,11 @@ public sealed class MainForm : Form
     private Control BuildTargetPicker()
     {
         var card = new GlassPanel { Dock = DockStyle.Fill, Padding = new Padding(11, 5, 9, 5), Margin = new Padding(7, 2, 7, 2) };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2, BackColor = Color.Transparent };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 95));
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, BackColor = Color.Transparent };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 74));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 38));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 16));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         targetMessage.Text = "먼저 사용할 창을 선택하세요";
@@ -207,11 +212,17 @@ public sealed class MainForm : Form
         refreshButton.FlatAppearance.BorderSize = 0;
         refreshButton.BackColor = Color.FromArgb(58, 79, 112);
         refreshButton.ForeColor = TextMain;
+        correctionToggle.FlatAppearance.BorderSize = 0;
+        correctionToggle.BackColor = Color.FromArgb(68, 119, 191);
+        correctionToggle.ForeColor = Color.White;
+        correctionToggle.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+        correctionToggle.FlatAppearance.MouseOverBackColor = Color.FromArgb(83, 140, 216);
         layout.Controls.Add(targetMessage, 0, 0);
-        layout.SetColumnSpan(targetMessage, 3);
+        layout.SetColumnSpan(targetMessage, 4);
         layout.Controls.Add(new Label { Text = "대상 창", Dock = DockStyle.Fill, ForeColor = TextMain, Font = new Font("Segoe UI", 8.4F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
         layout.Controls.Add(targetPicker, 1, 1);
         layout.Controls.Add(refreshButton, 2, 1);
+        layout.Controls.Add(correctionToggle, 3, 1);
         card.Controls.Add(layout);
         return card;
     }
@@ -237,9 +248,9 @@ public sealed class MainForm : Form
     private void BuildDrawerPages()
     {
         pages[0] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false, Padding = new Padding(3) };
-        pages[1] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false, Padding = new Padding(14) };
+        pages[1] = recordingPage;
         pages[2] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false, Padding = new Padding(14) };
-        pages[3] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false, Padding = new Padding(14) };
+        pages[3] = dataPage;
         var autoCard = NewCard(430, 160);
         autoCard.Controls.Add(autoFitModuleHost);
         pages[2].Controls.Add(autoCard);
@@ -266,16 +277,19 @@ public sealed class MainForm : Form
         brightnessCard.Controls.Add(filterStatus);
         content.Controls.Add(brightnessCard);
 
-        content.Controls.Add(SectionTitle("마우스 보정", "원본 입력을 설정한 최대 속도로 부드럽게 출력합니다."));
+        content.Controls.Add(SectionTitle("마우스 보정", "선택한 창이 활성일 때만 적용됩니다. 게임 안에서는 Raw Input을 꺼야 합니다."));
         var mouseCard = NewCard(430, 132);
-        mouseCard.Controls.Add(CardTitle("최대 이동 속도"));
-        mouseSpeedValue.Text = $"{mouseSpeed.Value:N0} px/s";
+        mouseCard.Controls.Add(CardTitle("최대 상대 입력량"));
+        mouseSpeedValue.Text = $"{mouseSpeed.Value:N0} counts/s";
         mouseSpeed.Location = new Point(16, 48);
         mouseSpeedValue.Location = new Point(335, 53);
         mouseCard.Controls.Add(mouseSpeed);
         mouseCard.Controls.Add(mouseSpeedValue);
         mouseToggleButton.Location = new Point(16, 88);
         mouseCard.Controls.Add(mouseToggleButton);
+        mouseRightTestButton.Location = new Point(184, 88);
+        mouseRightTestButton.Enabled = false;
+        mouseCard.Controls.Add(mouseRightTestButton);
         content.Controls.Add(mouseCard);
 
         content.Controls.Add(SectionTitle("FOV 보정", "FOV 기능은 외부 모듈로 추가할 수 있습니다."));
@@ -388,8 +402,11 @@ public sealed class MainForm : Form
         if (fillingTargets) return;
         if (targetPicker.SelectedItem is not WindowChoice selected)
         {
+            mouse.UseSharedWindow(IntPtr.Zero, string.Empty);
             targetMessage.Text = "먼저 사용할 창을 선택하세요";
             foreach (Button tab in tabs.Take(3)) tab.Enabled = false;
+            correctionToggle.Enabled = false;
+            SetAllCorrections(false);
             if (drawerOpen && selectedTab < 3) CollapseDrawer();
             return;
         }
@@ -397,6 +414,8 @@ public sealed class MainForm : Form
         targetMessage.Text = "선택된 창  ·  " + (selected.Title.Length > 20 ? selected.Title[..20] + "…" : selected.Title);
         recorder.UseSharedWindow(selected.Handle, selected.Title);
         calm.ConfigureSharedWindow(selected.Handle, selected.Title);
+        mouse.UseSharedWindow(selected.Handle, selected.Title);
+        correctionToggle.Enabled = true;
         foreach (Button tab in tabs.Take(3)) tab.Enabled = true;
         foreach (string id in new[] { "fov", "auto-fit" })
         {
@@ -404,6 +423,31 @@ public sealed class MainForm : Form
             else PopulatePlugin(id, autoFitModuleHost, "자동맞춤", "자동맞춤 기능은 외부 모듈로 연결할 수 있습니다.");
         }
         ApplyColorSettings();
+        UpdateCorrectionToggle();
+    }
+
+    private void ToggleAllCorrections()
+    {
+        bool anyEnabled = calm.IsFilterEnabled || mouse.IsActive ||
+            modules.Values.OfType<IControlCenterCorrectionModule>().Any(module => module.IsEnabled);
+        SetAllCorrections(!anyEnabled);
+    }
+
+    private void SetAllCorrections(bool enabled)
+    {
+        calm.SetFilterEnabled(enabled);
+        mouse.SetCorrectionActive(enabled);
+        foreach (var module in modules.Values.OfType<IControlCenterCorrectionModule>()) module.SetEnabled(enabled);
+        UpdateFilterButton();
+        UpdateMouseButton();
+        UpdateCorrectionToggle();
+    }
+
+    private void UpdateCorrectionToggle()
+    {
+        bool anyEnabled = calm.IsFilterEnabled || mouse.IsActive ||
+            modules.Values.OfType<IControlCenterCorrectionModule>().Any(module => module.IsEnabled);
+        correctionToggle.Text = anyEnabled ? "모두 끄기" : "모두 켜기";
     }
 
     private void ApplyColorSettings() => calm.SetIntegratedOptions(brightnessStrength.Value, (int)darkThreshold.Value, colorMode.SelectedIndex, referencePoint.Checked);
@@ -418,13 +462,15 @@ public sealed class MainForm : Form
     private void UpdateMouseButton()
     {
         mouseToggleButton.Text = mouse.IsActive ? "마우스 보정 중지" : "마우스 보정 시작";
-        mouseSpeedValue.Text = $"{mouse.MaximumSpeed:N0} px/s";
+        mouseRightTestButton.Enabled = mouse.IsActive;
+        mouseSpeedValue.Text = $"{mouse.MaximumSpeed:N0} counts/s";
     }
 
     private void RefreshStatus()
     {
         UpdateFilterButton();
         UpdateMouseButton();
+        UpdateCorrectionToggle();
         recordStatus.Text = recorder.RecordingStatus;
         recordStart.Enabled = !recorder.IsRecording;
         recordPause.Enabled = recorder.IsRecording;

@@ -6,9 +6,6 @@ namespace MouseSmootherWindows;
 internal sealed class MouseSmootherEngine : IDisposable
 {
     private const ulong SyntheticTag = 0x534D4F4F;
-    // Bound the amount of motion waiting to be emitted. Without a bound, a fast
-    // swipe can keep the camera moving long after the user has stopped.
-    private const double MaxQueuedSeconds = 0.2;
     private const double MaxCatchUpSeconds = 0.05;
     private readonly object sync = new();
     private readonly NativeMethods.HookProc hookCallback;
@@ -19,10 +16,27 @@ internal sealed class MouseSmootherEngine : IDisposable
     private double pendingX;
     private double pendingY;
     private double outputBudget;
+    private double rightDiagnosticRemaining;
+    private IntPtr targetWindow;
     private volatile bool active;
     private double maxSpeed = 500;
 
     public bool IsActive => active;
+    public IntPtr TargetWindow
+    {
+        get { lock (sync) return targetWindow; }
+        set
+        {
+            lock (sync)
+            {
+                targetWindow = value;
+                pendingX = 0;
+                pendingY = 0;
+                outputBudget = 0;
+                rightDiagnosticRemaining = 0;
+            }
+        }
+    }
     public double MaxSpeed
     {
         get
@@ -35,7 +49,6 @@ internal sealed class MouseSmootherEngine : IDisposable
             {
                 maxSpeed = Math.Clamp(value, 50, 20000);
                 outputBudget = 0;
-                LimitPendingMovement();
             }
         }
     }
@@ -60,9 +73,12 @@ internal sealed class MouseSmootherEngine : IDisposable
     {
         lock (sync)
         {
+            if (targetWindow == IntPtr.Zero || !NativeMethods.IsWindow(targetWindow))
+                throw new InvalidOperationException("먼저 보정할 게임 창을 선택하세요.");
             pendingX = 0;
             pendingY = 0;
             outputBudget = 0;
+            rightDiagnosticRemaining = 0;
             active = true;
         }
     }
@@ -75,6 +91,17 @@ internal sealed class MouseSmootherEngine : IDisposable
             pendingX = 0;
             pendingY = 0;
             outputBudget = 0;
+            rightDiagnosticRemaining = 0;
+        }
+    }
+
+    public void StartRightwardDiagnostic()
+    {
+        lock (sync)
+        {
+            if (!active || targetWindow == IntPtr.Zero || !NativeMethods.IsWindow(targetWindow))
+                throw new InvalidOperationException("창을 선택하고 보정을 시작한 뒤 테스트하세요.");
+            rightDiagnosticRemaining = 1.0;
         }
     }
 
@@ -82,10 +109,15 @@ internal sealed class MouseSmootherEngine : IDisposable
     {
         lock (sync)
         {
-            if (!active) return;
+            if (!active || !IsTargetForeground())
+            {
+                pendingX = 0;
+                pendingY = 0;
+                outputBudget = 0;
+                return;
+            }
             pendingX += dx;
             pendingY += dy;
-            LimitPendingMovement();
         }
     }
 
@@ -101,24 +133,12 @@ internal sealed class MouseSmootherEngine : IDisposable
         bool shouldSuppress;
         lock (sync)
         {
-            shouldSuppress = active;
+            shouldSuppress = active && IsTargetForeground();
         }
 
         // Relative movement is queued from WM_INPUT; this hook suppresses its
         // legacy cursor event so it is not also applied at full speed.
         return shouldSuppress ? new IntPtr(1) : NativeMethods.CallNextHookEx(hook, code, wParam, lParam);
-    }
-
-    private void LimitPendingMovement()
-    {
-        double distance = Math.Sqrt(pendingX * pendingX + pendingY * pendingY);
-        double maxPending = maxSpeed * MaxQueuedSeconds;
-        if (distance > maxPending && distance > 0)
-        {
-            double scale = maxPending / distance;
-            pendingX *= scale;
-            pendingY *= scale;
-        }
     }
 
     private void OutputLoop()
@@ -139,15 +159,21 @@ internal sealed class MouseSmootherEngine : IDisposable
 
             lock (sync)
             {
-                if (active)
+                if (active && IsTargetForeground())
                 {
+                    if (rightDiagnosticRemaining > 0)
+                    {
+                        double testTime = Math.Min(deltaTime, rightDiagnosticRemaining);
+                        pendingX += maxSpeed * testTime;
+                        rightDiagnosticRemaining -= testTime;
+                    }
+
                     double distance = Math.Sqrt(pendingX * pendingX + pendingY * pendingY);
                     if (distance >= 1)
                     {
                         // Mouse output uses integer counts. Accumulate fractional
                         // counts so low speed settings still emit occasional pixels.
-                        outputBudget = Math.Min(maxSpeed * MaxQueuedSeconds,
-                            outputBudget + maxSpeed * deltaTime);
+                        outputBudget += maxSpeed * deltaTime;
                         double maxStep = Math.Min(outputBudget, Math.Max(1, maxSpeed * deltaTime));
                         if (outputBudget >= 1)
                         {
@@ -183,12 +209,22 @@ internal sealed class MouseSmootherEngine : IDisposable
                     }
                     else outputBudget = 0;
                 }
+                else
+                {
+                    pendingX = 0;
+                    pendingY = 0;
+                    outputBudget = 0;
+                }
             }
 
             if (outputX != 0 || outputY != 0) EmitMovement(outputX, outputY);
             Thread.Sleep(TimeSpan.FromSeconds(intervalSeconds));
         }
     }
+
+    private bool IsTargetForeground() =>
+        targetWindow != IntPtr.Zero && NativeMethods.IsWindow(targetWindow) &&
+        NativeMethods.GetForegroundWindow() == targetWindow;
 
     private static void EmitMovement(int x, int y)
     {
