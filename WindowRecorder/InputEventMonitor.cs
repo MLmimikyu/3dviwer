@@ -15,12 +15,14 @@ internal sealed class InputEventMonitor : IDisposable
 
     private readonly Stopwatch clock = new();
     private readonly List<double> events = new();
+    private readonly List<(double Time, double Speed)> mouseSpeeds = new();
     private readonly object sync = new();
     private readonly HookProc keyboardProc;
     private readonly HookProc mouseProc;
     private IntPtr keyboardHook;
     private IntPtr mouseHook;
     private double lastMouseEvent = -1;
+    private double lastMousePointTime = -1;
     private Point lastMousePoint;
 
     public InputEventMonitor()
@@ -49,6 +51,11 @@ internal sealed class InputEventMonitor : IDisposable
         lock (sync) return events.ToArray();
     }
 
+    public IReadOnlyList<(double Time, double Speed)> GetMouseSpeeds()
+    {
+        lock (sync) return mouseSpeeds.ToArray();
+    }
+
     private IntPtr KeyboardCallback(int code, IntPtr wParam, IntPtr lParam)
     {
         if (code >= 0 && (wParam.ToInt32() == WmKeyDown || wParam.ToInt32() == WmSysKeyDown))
@@ -73,12 +80,21 @@ internal sealed class InputEventMonitor : IDisposable
                 var data = Marshal.PtrToStructure<MouseHookData>(lParam);
                 double now = clock.Elapsed.TotalSeconds;
                 int distance = Math.Abs(data.Point.X - lastMousePoint.X) + Math.Abs(data.Point.Y - lastMousePoint.Y);
+                double elapsed = now - lastMousePointTime;
+                if (lastMousePointTime >= 0 && elapsed > 0 && distance > 0)
+                {
+                    double dx = data.Point.X - lastMousePoint.X;
+                    double dy = data.Point.Y - lastMousePoint.Y;
+                    double speed = Math.Sqrt(dx * dx + dy * dy) / elapsed;
+                    lock (sync) mouseSpeeds.Add((now, speed));
+                }
                 if (distance >= 5 && now - lastMouseEvent >= 0.12)
                 {
                     AddEvent();
                     lastMouseEvent = now;
                 }
                 lastMousePoint = data.Point;
+                lastMousePointTime = now;
             }
         }
         return CallNextHookEx(mouseHook, code, wParam, lParam);

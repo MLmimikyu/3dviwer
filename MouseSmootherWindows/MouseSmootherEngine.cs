@@ -1,36 +1,56 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Diagnostics;
 
 namespace MouseSmootherWindows;
 
 internal sealed class MouseSmootherEngine : IDisposable
 {
     private const ulong SyntheticTag = 0x534D4F4F;
+    // Bound the amount of motion waiting to be emitted. Without a bound, a fast
+    // swipe can keep the camera moving long after the user has stopped.
+    private const double MaxQueuedSeconds = 0.2;
+    private const double MaxCatchUpSeconds = 0.05;
     private readonly object sync = new();
     private readonly NativeMethods.HookProc hookCallback;
     private readonly CancellationTokenSource cancellation = new();
     private readonly Thread outputThread;
+    private readonly RawMouseInputListener rawInputListener;
     private IntPtr hook;
     private double pendingX;
     private double pendingY;
-    private NativeMethods.Point previousPoint;
-    private bool hasPrevious;
+    private double outputBudget;
     private volatile bool active;
     private double maxSpeed = 500;
 
     public bool IsActive => active;
     public double MaxSpeed
     {
-        get => maxSpeed;
-        set => maxSpeed = Math.Clamp(value, 50, 5000);
+        get
+        {
+            lock (sync) return maxSpeed;
+        }
+        set
+        {
+            lock (sync)
+            {
+                maxSpeed = Math.Clamp(value, 50, 20000);
+                outputBudget = 0;
+                LimitPendingMovement();
+            }
+        }
     }
 
     public MouseSmootherEngine()
     {
         hookCallback = HookCallback;
+        rawInputListener = new RawMouseInputListener(OnRelativeMouseMove);
         hook = NativeMethods.SetWindowsHookEx(
             NativeMethods.WhMouseLl, hookCallback, NativeMethods.GetModuleHandle(null), 0);
-        if (hook == IntPtr.Zero) throw new InvalidOperationException("Windows 마우스 훅을 설치하지 못했습니다.");
+        if (hook == IntPtr.Zero)
+        {
+            rawInputListener.Dispose();
+            throw new InvalidOperationException("Windows 마우스 훅을 설치하지 못했습니다.");
+        }
 
         outputThread = new Thread(OutputLoop) { IsBackground = true, Name = "Mouse smoother output" };
         outputThread.Start();
@@ -42,7 +62,7 @@ internal sealed class MouseSmootherEngine : IDisposable
         {
             pendingX = 0;
             pendingY = 0;
-            hasPrevious = false;
+            outputBudget = 0;
             active = true;
         }
     }
@@ -54,7 +74,18 @@ internal sealed class MouseSmootherEngine : IDisposable
             active = false;
             pendingX = 0;
             pendingY = 0;
-            hasPrevious = false;
+            outputBudget = 0;
+        }
+    }
+
+    private void OnRelativeMouseMove(int dx, int dy)
+    {
+        lock (sync)
+        {
+            if (!active) return;
+            pendingX += dx;
+            pendingY += dy;
+            LimitPendingMovement();
         }
     }
 
@@ -65,33 +96,29 @@ internal sealed class MouseSmootherEngine : IDisposable
 
         var data = Marshal.PtrToStructure<NativeMethods.MouseHookData>(lParam);
         bool synthetic = data.ExtraInfo.ToUInt64() == SyntheticTag || (data.Flags & NativeMethods.LlMhfInjected) != 0;
+        if (synthetic) return NativeMethods.CallNextHookEx(hook, code, wParam, lParam);
+
+        bool shouldSuppress;
         lock (sync)
         {
-            if (synthetic)
-            {
-                previousPoint = data.Point;
-                hasPrevious = true;
-                return NativeMethods.CallNextHookEx(hook, code, wParam, lParam);
-            }
-
-            if (!active)
-            {
-                previousPoint = data.Point;
-                hasPrevious = true;
-                return NativeMethods.CallNextHookEx(hook, code, wParam, lParam);
-            }
-
-            if (hasPrevious)
-            {
-                pendingX += data.Point.X - previousPoint.X;
-                pendingY += data.Point.Y - previousPoint.Y;
-            }
-            previousPoint = data.Point;
-            hasPrevious = true;
+            shouldSuppress = active;
         }
 
-        // 활성 상태에서는 원래 이동을 막고 출력 스레드의 제한된 이동만 전달한다.
-        return new IntPtr(1);
+        // Relative movement is queued from WM_INPUT; this hook suppresses its
+        // legacy cursor event so it is not also applied at full speed.
+        return shouldSuppress ? new IntPtr(1) : NativeMethods.CallNextHookEx(hook, code, wParam, lParam);
+    }
+
+    private void LimitPendingMovement()
+    {
+        double distance = Math.Sqrt(pendingX * pendingX + pendingY * pendingY);
+        double maxPending = maxSpeed * MaxQueuedSeconds;
+        if (distance > maxPending && distance > 0)
+        {
+            double scale = maxPending / distance;
+            pendingX *= scale;
+            pendingY *= scale;
+        }
     }
 
     private void OutputLoop()
@@ -103,7 +130,9 @@ internal sealed class MouseSmootherEngine : IDisposable
         while (!cancellation.IsCancellationRequested)
         {
             double now = clock.Elapsed.TotalSeconds;
-            double deltaTime = Math.Min(0.05, now - previousTime);
+            // Thread.Sleep can overshoot its requested interval on Windows.
+            // Base the output allowance on measured time, not an assumed 120 Hz.
+            double deltaTime = Math.Clamp(now - previousTime, 0, MaxCatchUpSeconds);
             previousTime = now;
             int outputX = 0;
             int outputY = 0;
@@ -113,15 +142,46 @@ internal sealed class MouseSmootherEngine : IDisposable
                 if (active)
                 {
                     double distance = Math.Sqrt(pendingX * pendingX + pendingY * pendingY);
-                    double maxStep = MaxSpeed * deltaTime;
-                    if (distance > 0.01 && maxStep > 0)
+                    if (distance >= 1)
                     {
-                        double ratio = Math.Min(distance, maxStep) / distance;
-                        outputX = (int)Math.Truncate(pendingX * ratio);
-                        outputY = (int)Math.Truncate(pendingY * ratio);
-                        pendingX -= outputX;
-                        pendingY -= outputY;
+                        // Mouse output uses integer counts. Accumulate fractional
+                        // counts so low speed settings still emit occasional pixels.
+                        outputBudget = Math.Min(maxSpeed * MaxQueuedSeconds,
+                            outputBudget + maxSpeed * deltaTime);
+                        double maxStep = Math.Min(outputBudget, Math.Max(1, maxSpeed * deltaTime));
+                        if (outputBudget >= 1)
+                        {
+                            double targetDistance = Math.Min(distance, maxStep);
+                            double ratio = targetDistance / distance;
+                            outputX = (int)Math.Round(pendingX * ratio, MidpointRounding.AwayFromZero);
+                            outputY = (int)Math.Round(pendingY * ratio, MidpointRounding.AwayFromZero);
+
+                            double outputDistance = Math.Sqrt(outputX * outputX + outputY * outputY);
+                            if (outputDistance > targetDistance || outputDistance > distance)
+                            {
+                                outputX = (int)Math.Truncate(pendingX * ratio);
+                                outputY = (int)Math.Truncate(pendingY * ratio);
+                                outputDistance = Math.Sqrt(outputX * outputX + outputY * outputY);
+                            }
+
+                            // Rounding both axes can still yield zero for a
+                            // diagonal one-pixel step. Use the dominant axis then.
+                            if (outputX == 0 && outputY == 0 && maxStep >= 1)
+                            {
+                                if (Math.Abs(pendingX) >= Math.Abs(pendingY)) outputX = Math.Sign(pendingX);
+                                else outputY = Math.Sign(pendingY);
+                                outputDistance = 1;
+                            }
+
+                            if (outputDistance > 0)
+                            {
+                                pendingX -= outputX;
+                                pendingY -= outputY;
+                                outputBudget = Math.Max(0, outputBudget - outputDistance);
+                            }
+                        }
                     }
+                    else outputBudget = 0;
                 }
             }
 
@@ -155,6 +215,7 @@ internal sealed class MouseSmootherEngine : IDisposable
         cancellation.Cancel();
         if (hook != IntPtr.Zero) NativeMethods.UnhookWindowsHookEx(hook);
         hook = IntPtr.Zero;
+        rawInputListener.Dispose();
         outputThread.Join(500);
         cancellation.Dispose();
     }

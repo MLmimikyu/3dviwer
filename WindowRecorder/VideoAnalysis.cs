@@ -8,6 +8,11 @@ internal sealed record AnalysisSample(
     double Shake,
     double BrightnessChange,
     double VisualDifference,
+    double Brightness = 0,
+    double Blue = 0,
+    double Green = 0,
+    double Red = 0,
+    double? MouseSpeed = null,
     double? InputLagMilliseconds = null,
     double? ScreenLagMilliseconds = null,
     double RepeatedMotionScore = 0);
@@ -20,6 +25,20 @@ internal sealed record VideoAnalysis(
     IReadOnlyList<AnalysisSample> Samples,
     IReadOnlyList<RiskSegment> RiskSegments)
 {
+    public double AverageBrightness => Mean(Samples.Select(x => x.Brightness));
+    public double BrightnessVariance => Variance(Samples.Select(x => x.Brightness));
+    public double AverageBlue => Mean(Samples.Select(x => x.Blue));
+    public double BlueVariance => Variance(Samples.Select(x => x.Blue));
+    public double AverageGreen => Mean(Samples.Select(x => x.Green));
+    public double GreenVariance => Variance(Samples.Select(x => x.Green));
+    public double AverageRed => Mean(Samples.Select(x => x.Red));
+    public double RedVariance => Variance(Samples.Select(x => x.Red));
+    public double AverageMouseSpeed => Mean(Samples.Where(x => x.MouseSpeed.HasValue).Select(x => x.MouseSpeed!.Value));
+    public double MouseSpeedVariance => Variance(Samples.Where(x => x.MouseSpeed.HasValue).Select(x => x.MouseSpeed!.Value));
+    public int MouseSpeedSampleCount => Samples.Count(x => x.MouseSpeed.HasValue);
+
+    private static double Mean(IEnumerable<double> values) { var a = values.ToArray(); return a.Length == 0 ? 0 : a.Average(); }
+    private static double Variance(IEnumerable<double> values) { var a = values.ToArray(); if (a.Length == 0) return 0; double m = a.Average(); return a.Average(x => (x - m) * (x - m)); }
     public double AverageRisk => Samples.Count == 0 ? 0 : Samples.Average(x => x.Risk);
     public double PeakRisk => Samples.Count == 0 ? 0 : Samples.Max(x => x.Risk);
     public double? EstimatedInputLag => Samples.Where(x => x.InputLagMilliseconds.HasValue)

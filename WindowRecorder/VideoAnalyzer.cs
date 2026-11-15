@@ -6,10 +6,10 @@ internal static class VideoAnalyzer
 {
     private const double SamplesPerSecond = 10.0;
 
-    public static Task<VideoAnalysis> AnalyzeAsync(string path, IReadOnlyList<double>? inputEvents = null, IProgress<int>? progress = null, CancellationToken cancellationToken = default) =>
-        Task.Run(() => Analyze(path, inputEvents, progress, cancellationToken), cancellationToken);
+    public static Task<VideoAnalysis> AnalyzeAsync(string path, IReadOnlyList<double>? inputEvents = null, IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = null, IProgress<int>? progress = null, CancellationToken cancellationToken = default) =>
+        Task.Run(() => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken), cancellationToken);
 
-    private static VideoAnalysis Analyze(string path, IReadOnlyList<double>? inputEvents, IProgress<int>? progress, CancellationToken cancellationToken)
+    private static VideoAnalysis Analyze(string path, IReadOnlyList<double>? inputEvents, IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, IProgress<int>? progress, CancellationToken cancellationToken)
     {
         using var capture = new VideoCapture(path);
         if (!capture.IsOpened()) throw new InvalidOperationException("MP4 파일을 열 수 없습니다.");
@@ -44,6 +44,10 @@ internal static class VideoAnalyzer
                 Cv2.CvtColor(resized, gray, ColorConversionCodes.BGR2GRAY);
                 double brightness = Cv2.Mean(gray).Val0;
                 double time = (index - 1) / fps;
+                Scalar bgr = Cv2.Mean(resized);
+                double? mouseSpeed = mouseSpeeds is { Count: > 0 }
+                    ? mouseSpeeds.MinBy(x => Math.Abs(x.Time - time)).Speed
+                    : null;
 
                 if (previousGray is not null)
                 {
@@ -68,7 +72,8 @@ internal static class VideoAnalyzer
                         shakeScore * 0.22 +
                         brightnessScore * 0.10);
 
-                    samples.Add(new AnalysisSample(time, risk, movement, rotation, shake, brightnessChange, visualDifference));
+                    samples.Add(new AnalysisSample(time, risk, movement, rotation, shake, brightnessChange, visualDifference,
+                        brightness, bgr.Val0, bgr.Val1, bgr.Val2, mouseSpeed));
                     previousVx = motion.Vx;
                     previousVy = motion.Vy;
                 }

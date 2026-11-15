@@ -7,6 +7,9 @@ internal static class Program
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new MainForm());
+        var view = new MainForm { Dock = DockStyle.Fill };
+        var window = new Form { Text = "Mouse Motion Rate Limiter for Windows", ClientSize = new Size(520, 330), MinimumSize = new Size(500, 360), StartPosition = FormStartPosition.CenterScreen };
+        window.Controls.Add(view);
+        Application.Run(window);
     }
 }

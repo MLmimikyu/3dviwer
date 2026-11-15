@@ -5,7 +5,7 @@ using ScreenRecorderLib;
 
 namespace WindowRecorder;
 
-public sealed class MainForm : Form
+public sealed class MainForm : UserControl
 {
     private const int HotkeyStart = 1;
     private const int HotkeyPause = 2;
@@ -24,16 +24,20 @@ public sealed class MainForm : Form
     private Recorder? recorder;
     private InputEventMonitor? inputMonitor;
     private IReadOnlyList<double>? pendingInputEvents;
+    private IReadOnlyList<(double Time, double Speed)>? pendingMouseSpeeds;
     private bool paused;
     private bool stopping;
     private string? outputPath;
+    public bool IntegratedMode { get; set; }
+    public bool IsRecording => recorder is not null;
+    public bool IsPaused => paused;
+    public string RecordingStatus => statusLabel.Text;
+    public string? OutputPath => outputPath;
+    private IWin32Window DialogOwner => FindForm() is Form host ? host : this;
 
     public MainForm()
     {
-        Text = "창 녹화기";
-        ClientSize = new Size(670, 245);
-        MinimumSize = new Size(600, 280);
-        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.White;
         Font = new Font("Segoe UI", 10F);
 
         var title = new Label
@@ -87,25 +91,28 @@ public sealed class MainForm : Form
         pauseButton.Click += (_, _) => TogglePause();
         stopButton.Click += (_, _) => StopRecording();
         analyzeButton.Click += async (_, _) => await SelectAndAnalyzeAsync();
-        FormClosing += OnFormClosing;
-        Shown += (_, _) => RefreshWindows();
     }
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        if (IntegratedMode) return;
         bool ok = NativeMethods.RegisterHotKey(Handle, HotkeyStart, NativeMethods.MOD_NOREPEAT, (uint)Keys.F8)
             & NativeMethods.RegisterHotKey(Handle, HotkeyPause, NativeMethods.MOD_NOREPEAT, (uint)Keys.F9)
             & NativeMethods.RegisterHotKey(Handle, HotkeyStop, NativeMethods.MOD_NOREPEAT, (uint)Keys.F10);
         if (!ok)
             BeginInvoke(() => MessageBox.Show(this, "F8, F9 또는 F10을 다른 프로그램이 사용 중입니다. 버튼은 계속 사용할 수 있습니다.", "단축키 등록 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+        BeginInvoke(RefreshWindows);
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
     {
-        NativeMethods.UnregisterHotKey(Handle, HotkeyStart);
-        NativeMethods.UnregisterHotKey(Handle, HotkeyPause);
-        NativeMethods.UnregisterHotKey(Handle, HotkeyStop);
+        if (!IntegratedMode)
+        {
+            NativeMethods.UnregisterHotKey(Handle, HotkeyStart);
+            NativeMethods.UnregisterHotKey(Handle, HotkeyPause);
+            NativeMethods.UnregisterHotKey(Handle, HotkeyStop);
+        }
         base.OnHandleDestroyed(e);
     }
 
@@ -126,11 +133,12 @@ public sealed class MainForm : Form
     private void RefreshWindows()
     {
         IntPtr previous = (windowList.SelectedItem as WindowItem)?.Handle ?? IntPtr.Zero;
+        IntPtr hostHandle = FindForm()?.Handle ?? Handle;
         var items = new List<WindowItem>();
         NativeMethods.EnumWindows((handle, _) =>
         {
             int length = NativeMethods.GetWindowTextLength(handle);
-            if (handle != Handle && NativeMethods.IsWindowVisible(handle) && length > 0)
+            if (handle != hostHandle && NativeMethods.IsWindowVisible(handle) && length > 0)
             {
                 var text = new StringBuilder(length + 1);
                 NativeMethods.GetWindowText(handle, text, text.Capacity);
@@ -147,6 +155,26 @@ public sealed class MainForm : Form
         if (windowList.SelectedIndex < 0 && windowList.Items.Count > 0) windowList.SelectedIndex = 0;
         windowList.EndUpdate();
     }
+
+    public IReadOnlyList<(IntPtr Handle, string Title)> GetWindowChoices() =>
+        windowList.Items.Cast<WindowItem>().Select(item => (item.Handle, item.Title)).ToArray();
+
+    public void RefreshWindowChoices() => RefreshWindows();
+
+    public void UseSharedWindow(IntPtr handle, string title)
+    {
+        windowList.Items.Clear();
+        windowList.Items.Add(new WindowItem(handle, title));
+        windowList.SelectedIndex = 0;
+        windowList.Enabled = false;
+        refreshButton.Enabled = false;
+    }
+
+    public bool IncludeCursor { get => cursorCheck.Checked; set => cursorCheck.Checked = value; }
+    public void StartSelectedRecording() => StartRecording();
+    public void ToggleRecordingPause() => TogglePause();
+    public void StopActiveRecording() => StopRecording();
+    public void AnalyzeExistingVideo() => _ = SelectAndAnalyzeAsync();
 
     private void StartRecording()
     {
@@ -166,7 +194,7 @@ public sealed class MainForm : Form
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
             OverwritePrompt = true
         };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(DialogOwner) != DialogResult.OK) return;
 
         outputPath = dialog.FileName;
         var options = new RecorderOptions
@@ -199,6 +227,7 @@ public sealed class MainForm : Form
         recorder.OnRecordingComplete += Recorder_OnRecordingComplete;
         recorder.OnRecordingFailed += Recorder_OnRecordingFailed;
         pendingInputEvents = null;
+        pendingMouseSpeeds = null;
         try
         {
             inputMonitor = new InputEventMonitor();
@@ -251,15 +280,21 @@ public sealed class MainForm : Form
         {
             StopInputMonitoring();
             IReadOnlyList<double>? inputEvents = pendingInputEvents;
+            IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = pendingMouseSpeeds;
             if (inputEvents is { Count: > 0 })
             {
                 try { File.WriteAllText(e.FilePath + ".inputs.json", JsonSerializer.Serialize(inputEvents)); }
                 catch { /* 분석은 메모리에 있는 시각 정보로 계속 진행 */ }
             }
+            if (mouseSpeeds is { Count: > 0 })
+            {
+                try { File.WriteAllText(e.FilePath + ".mouse-speed.json", JsonSerializer.Serialize(mouseSpeeds, new JsonSerializerOptions { IncludeFields = true })); }
+                catch { /* Analysis can continue without mouse speed data. */ }
+            }
             CleanupRecorder();
             statusLabel.Text = "저장 완료 · 분석 준비 중…";
             fileLabel.Text = $"저장 위치: {e.FilePath}";
-            _ = AnalyzeVideoAsync(e.FilePath, inputEvents);
+            _ = AnalyzeVideoAsync(e.FilePath, inputEvents, mouseSpeeds);
         });
     }
 
@@ -315,26 +350,26 @@ public sealed class MainForm : Form
             Multiselect = false,
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)
         };
-        if (dialog.ShowDialog(this) == DialogResult.OK)
-            await AnalyzeVideoAsync(dialog.FileName, LoadInputEvents(dialog.FileName));
+        if (dialog.ShowDialog(DialogOwner) == DialogResult.OK)
+            await AnalyzeVideoAsync(dialog.FileName, LoadInputEvents(dialog.FileName), LoadMouseSpeeds(dialog.FileName));
     }
 
-    private async Task AnalyzeVideoAsync(string path, IReadOnlyList<double>? inputEvents)
+    private async Task AnalyzeVideoAsync(string path, IReadOnlyList<double>? inputEvents, IReadOnlyList<(double Time, double Speed)>? mouseSpeeds)
     {
         analyzeButton.Enabled = false;
         startButton.Enabled = false;
         var progress = new Progress<int>(percent => statusLabel.Text = $"영상 분석 중… {percent}%");
         try
         {
-            VideoAnalysis analysis = await VideoAnalyzer.AnalyzeAsync(path, inputEvents, progress);
+            VideoAnalysis analysis = await VideoAnalyzer.AnalyzeAsync(path, inputEvents, mouseSpeeds, progress);
             statusLabel.Text = $"분석 완료 · 최고 위험도 {analysis.PeakRisk:0}/100";
             using var resultForm = new AnalysisForm(analysis);
-            resultForm.ShowDialog(this);
+            resultForm.ShowDialog(DialogOwner);
         }
         catch (Exception ex)
         {
             statusLabel.Text = "분석 실패";
-            MessageBox.Show(this, $"영상을 분석하지 못했습니다.\n\n{ex.Message}", "분석 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(DialogOwner, $"영상을 분석하지 못했습니다.\n\n{ex.Message}", "분석 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
@@ -347,6 +382,7 @@ public sealed class MainForm : Form
     {
         if (inputMonitor is null) return;
         pendingInputEvents = inputMonitor.Stop();
+        pendingMouseSpeeds = inputMonitor.GetMouseSpeeds();
         inputMonitor.Dispose();
         inputMonitor = null;
     }
@@ -359,16 +395,21 @@ public sealed class MainForm : Form
         catch { return null; }
     }
 
-    private void OnFormClosing(object? sender, FormClosingEventArgs e)
+    private static IReadOnlyList<(double Time, double Speed)>? LoadMouseSpeeds(string videoPath)
     {
-        if (recorder is null) return;
-        var result = MessageBox.Show(this, "녹화를 정지하고 프로그램을 종료할까요?", "녹화 중", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (result != DialogResult.Yes)
-        {
-            e.Cancel = true;
-            return;
-        }
+        string sidecar = videoPath + ".mouse-speed.json";
+        if (!File.Exists(sidecar)) return null;
+        try { return JsonSerializer.Deserialize<(double Time, double Speed)[]>(File.ReadAllText(sidecar), new JsonSerializerOptions { IncludeFields = true }); }
+        catch { return null; }
+    }
+
+    public bool ConfirmShutdown()
+    {
+        if (recorder is null) return true;
+        var result = MessageBox.Show(DialogOwner, "녹화를 정지하고 프로그램을 종료할까요?", "녹화 중", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (result != DialogResult.Yes) return false;
         StopInputMonitoring();
         recorder.Stop();
+        return true;
     }
 }

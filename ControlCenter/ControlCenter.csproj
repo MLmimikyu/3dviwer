@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>ControlCenter</AssemblyName>
+    <RootNamespace>ControlCenter</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\WindowRecorder\WindowRecorder.csproj" />
+    <ProjectReference Include="..\CalmFilter\CalmFilter.csproj" />
+    <ProjectReference Include="..\MouseSmootherWindows\MouseSmootherWindows.csproj" />
+  </ItemGroup>
+</Project>

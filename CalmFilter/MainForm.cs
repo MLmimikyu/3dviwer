@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace CalmFilter;
 
-public sealed class MainForm : Form
+public sealed class MainForm : UserControl
 {
     private const int ToggleHotkeyId = 1;
     private readonly ComboBox windows = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
@@ -22,13 +22,14 @@ public sealed class MainForm : Form
     private OverlayForm? overlay;
     private bool analysisBusy;
     private SceneColorInfo? smoothedScene;
+    public bool IntegratedMode { get; set; }
+    public bool IsFilterEnabled => overlay is not null;
+    public string SceneStatus => sceneLabel.Text;
+    public string CorrectionStatus => correctionLabel.Text;
 
     public MainForm()
     {
-        Text = "Calm Filter - 화면 인식 색상 보정";
-        ClientSize = new Size(690, 470);
-        MinimumSize = new Size(620, 490);
-        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.White;
         Font = new Font("Segoe UI", 10F);
 
         colorMode.Items.AddRange(new object[] { "자동 균형", "어두운 장면 밝힘", "블루라이트 감소", "따뜻한 색상 고정" });
@@ -42,7 +43,6 @@ public sealed class MainForm : Form
         saveButton.Click += (_, _) => SaveSettings();
         analysisTimer.Tick += async (_, _) => await AnalyzeSceneAsync();
         analysisTimer.Start();
-        FormClosing += (_, _) => overlay?.Close();
     }
 
     private void BuildInterface()
@@ -99,13 +99,13 @@ public sealed class MainForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        if (!NativeMethods.RegisterHotKey(Handle, ToggleHotkeyId, NativeMethods.ModNoRepeat, (uint)Keys.F7))
+        if (!IntegratedMode && !NativeMethods.RegisterHotKey(Handle, ToggleHotkeyId, NativeMethods.ModNoRepeat, (uint)Keys.F7))
             BeginInvoke(() => statusLabel.Text = "F7 단축키를 다른 앱이 사용 중입니다. 화면 버튼을 사용하세요.");
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
     {
-        NativeMethods.UnregisterHotKey(Handle, ToggleHotkeyId);
+        if (!IntegratedMode) NativeMethods.UnregisterHotKey(Handle, ToggleHotkeyId);
         base.OnHandleDestroyed(e);
     }
 
@@ -118,11 +118,12 @@ public sealed class MainForm : Form
     private void RefreshWindows()
     {
         IntPtr previous = (windows.SelectedItem as WindowItem)?.Handle ?? IntPtr.Zero;
+        IntPtr hostHandle = FindForm()?.Handle ?? Handle;
         var items = new List<WindowItem>();
         NativeMethods.EnumWindows((handle, _) =>
         {
             int length = NativeMethods.GetWindowTextLength(handle);
-            if (handle != Handle && NativeMethods.IsWindowVisible(handle) && length > 0)
+            if (handle != hostHandle && NativeMethods.IsWindowVisible(handle) && length > 0)
             {
                 var text = new StringBuilder(length + 1);
                 NativeMethods.GetWindowText(handle, text, text.Capacity);
@@ -135,6 +136,51 @@ public sealed class MainForm : Form
         windows.Items.AddRange(items.OrderBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToArray());
         windows.SelectedItem = items.FirstOrDefault(x => x.Handle == previous);
         if (windows.SelectedIndex < 0 && windows.Items.Count > 0) windows.SelectedIndex = 0;
+    }
+
+    public void UseSharedWindow(IntPtr handle)
+    {
+        if (overlay is not null) ToggleOverlay();
+        RefreshWindows();
+        windows.SelectedItem = windows.Items.Cast<WindowItem>().FirstOrDefault(item => item.Handle == handle);
+        windows.Enabled = false;
+        refreshButton.Enabled = false;
+        analysisTimer.Start();
+    }
+
+    public void ConfigureSharedWindow(IntPtr handle, string title)
+    {
+        if (overlay is not null) ToggleOverlay();
+        analysisTimer.Stop();
+        windows.Items.Clear();
+        windows.Items.Add(new WindowItem(handle, title));
+        windows.SelectedIndex = 0;
+        windows.Enabled = false;
+        refreshButton.Enabled = false;
+        analysisTimer.Start();
+    }
+
+    public void SetIntegratedOptions(int amount, int darkSceneThreshold, int modeIndex, bool showReferencePoint)
+    {
+        strength.Value = Math.Clamp(amount, strength.Minimum, strength.Maximum);
+        darkThreshold.Value = Math.Clamp(darkSceneThreshold, (int)darkThreshold.Minimum, (int)darkThreshold.Maximum);
+        colorMode.SelectedIndex = Math.Clamp(modeIndex, 0, colorMode.Items.Count - 1);
+        referencePoint.Checked = showReferencePoint;
+    }
+
+    public void SetFilterEnabled(bool enabled)
+    {
+        if (enabled != IsFilterEnabled) ToggleOverlay();
+    }
+
+    public void RefreshWindowChoices() => RefreshWindows();
+
+    public void RequireSharedWindow()
+    {
+        analysisTimer.Stop();
+        windows.SelectedIndex = -1;
+        windows.Enabled = false;
+        refreshButton.Enabled = false;
     }
 
     private void ToggleOverlay()

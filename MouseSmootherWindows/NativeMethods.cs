@@ -6,11 +6,19 @@ internal static class NativeMethods
 {
     internal const int WhMouseLl = 14;
     internal const int WmMouseMove = 0x0200;
+    internal const int WmInput = 0x00FF;
     internal const int WmHotkey = 0x0312;
     internal const uint ModNoRepeat = 0x4000;
     internal const uint LlMhfInjected = 0x00000001;
     internal const uint InputMouse = 0;
     internal const uint MouseEventMove = 0x0001;
+    internal const uint RawInput = 0x10000003;
+    internal const uint RawInputTypeMouse = 0;
+    internal const uint RawInputSink = 0x00000100;
+    internal const uint RawInputRemove = 0x00000001;
+    internal const ushort HidUsagePageGeneric = 0x01;
+    internal const ushort HidUsageMouse = 0x02;
+    internal const ushort MouseMoveAbsolute = 0x0001;
 
     internal delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
 
@@ -45,6 +53,56 @@ internal static class NativeMethods
         public UIntPtr ExtraInfo;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RawInputDevice
+    {
+        public ushort UsagePage;
+        public ushort Usage;
+        public uint Flags;
+        public IntPtr Target;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RawInputHeader
+    {
+        public uint Type;
+        public uint Size;
+        public IntPtr Device;
+        public IntPtr WParam;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RawMouseButtons
+    {
+        public ushort Flags;
+        public ushort Data;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    internal struct RawMouseButtonUnion
+    {
+        [FieldOffset(0)] public uint Buttons;
+        [FieldOffset(0)] public RawMouseButtons ButtonData;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RawMouse
+    {
+        public ushort Flags;
+        public RawMouseButtonUnion ButtonUnion;
+        public uint RawButtons;
+        public int LastX;
+        public int LastY;
+        public uint ExtraInformation;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RawInputData
+    {
+        public RawInputHeader Header;
+        public RawMouse Mouse;
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern IntPtr SetWindowsHookEx(int idHook, HookProc callback, IntPtr module, uint threadId);
 
@@ -68,4 +126,13 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool UnregisterHotKey(IntPtr handle, int id);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool RegisterRawInputDevices(
+        [In] RawInputDevice[] devices, uint count, uint size);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern uint GetRawInputData(
+        IntPtr rawInput, uint command, IntPtr data, ref uint size, uint headerSize);
 }

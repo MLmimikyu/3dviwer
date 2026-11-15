@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
+using System.Text.Json;
 
 namespace WindowRecorder;
 
@@ -9,7 +10,7 @@ internal sealed class AnalysisForm : Form
     public AnalysisForm(VideoAnalysis analysis)
     {
         Text = "3D 멀미 위험 분석";
-        ClientSize = new Size(920, 600);
+        ClientSize = new Size(980, 700);
         MinimumSize = new Size(720, 480);
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 10F);
@@ -27,6 +28,16 @@ internal sealed class AnalysisForm : Form
             AutoSize = true,
             ForeColor = Color.DimGray,
             Text = "초록: 낮음  ·  주황: 주의  ·  빨강: 높음    그래프를 클릭하면 해당 시간의 수치를 볼 수 있습니다."
+        };
+        var stats = new Label
+        {
+            AutoSize = true,
+            ForeColor = Color.FromArgb(55, 55, 55),
+            Text = $"영상 밝기 평균/분산 {analysis.AverageBrightness:0.0} / {analysis.BrightnessVariance:0.0}   ·   " +
+                   $"B {analysis.AverageBlue:0.0}/{analysis.BlueVariance:0.0}  G {analysis.AverageGreen:0.0}/{analysis.GreenVariance:0.0}  R {analysis.AverageRed:0.0}/{analysis.RedVariance:0.0}   ·   " +
+                   (analysis.MouseSpeedSampleCount > 0
+                       ? $"마우스 기록 감지 · 속도 평균/분산 {analysis.AverageMouseSpeed:0.0} px/s / {analysis.MouseSpeedVariance:0.0} (px/s)² (n={analysis.MouseSpeedSampleCount})"
+                       : "마우스 기록 없음 · 마우스 분석을 건너뜀")
         };
         var timeline = new RiskTimeline { Analysis = analysis, Dock = DockStyle.Fill, MinimumSize = new Size(300, 190) };
         var selectedTime = new Label
@@ -63,8 +74,61 @@ internal sealed class AnalysisForm : Form
 
         var openButton = new Button { Text = "영상 파일 열기", AutoSize = true };
         openButton.Click += (_, _) => Process.Start(new ProcessStartInfo(analysis.FilePath) { UseShellExecute = true });
+        var exportButton = new Button { Text = "마우스 속도 그래프 영상 만들기", AutoSize = true, Enabled = analysis.MouseSpeedSampleCount > 0 };
+        exportButton.Click += async (_, _) =>
+        {
+            using var dialog = new SaveFileDialog
+            {
+                Filter = "MP4 동영상 (*.mp4)|*.mp4",
+                DefaultExt = "mp4",
+                AddExtension = true,
+                FileName = Path.GetFileNameWithoutExtension(analysis.FilePath) + "_speed-graph.mp4",
+                InitialDirectory = Path.GetDirectoryName(analysis.FilePath),
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            var sidecar = analysis.FilePath + ".mouse-speed.json";
+            if (!File.Exists(sidecar))
+            {
+                MessageBox.Show(this, "이 영상 옆에서 마우스 속도 기록 파일을 찾지 못했습니다.", "속도 기록 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            IReadOnlyList<(double Time, double Speed)>? speeds;
+            try { speeds = JsonSerializer.Deserialize<(double Time, double Speed)[]>(File.ReadAllText(sidecar), new JsonSerializerOptions { IncludeFields = true }); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"마우스 속도 기록을 읽지 못했습니다.\n\n{ex.Message}", "기록 읽기 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            if (speeds is null || speeds.Count == 0)
+            {
+                MessageBox.Show(this, "마우스 속도 기록이 비어 있습니다.", "속도 기록 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), RowCount = 6 };
+            exportButton.Enabled = false;
+            exportButton.Text = "그래프 영상 만드는 중…";
+            try
+            {
+                await Task.Run(() => MouseSpeedVideoExporter.Export(analysis.FilePath, dialog.FileName, speeds));
+                MessageBox.Show(this, $"속도 그래프 영상을 저장했습니다.\n\n{dialog.FileName}", "완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"그래프 영상을 만들지 못했습니다.\n\n{ex.Message}", "내보내기 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                exportButton.Enabled = true;
+                exportButton.Text = "마우스 속도 그래프 영상 만들기";
+            }
+        };
+        var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
+        actions.Controls.Add(openButton);
+        actions.Controls.Add(exportButton);
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), RowCount = 7 };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -74,9 +138,10 @@ internal sealed class AnalysisForm : Form
         layout.Controls.Add(summary, 0, 0);
         layout.Controls.Add(explanation, 0, 1);
         layout.Controls.Add(selectedTime, 0, 2);
-        layout.Controls.Add(timeline, 0, 3);
-        layout.Controls.Add(list, 0, 4);
-        layout.Controls.Add(openButton, 0, 5);
+        layout.Controls.Add(stats, 0, 3);
+        layout.Controls.Add(timeline, 0, 4);
+        layout.Controls.Add(list, 0, 5);
+        layout.Controls.Add(actions, 0, 6);
         Controls.Add(layout);
     }
 
