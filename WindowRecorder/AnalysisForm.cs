@@ -7,6 +7,8 @@ namespace WindowRecorder;
 
 internal sealed class AnalysisForm : Form
 {
+    private readonly ToolTip analysisToolTip = new();
+
     public AnalysisForm(VideoAnalysis analysis)
     {
         Text = "3D 멀미 위험 분석";
@@ -33,12 +35,13 @@ internal sealed class AnalysisForm : Form
         {
             AutoSize = true,
             ForeColor = Color.FromArgb(55, 55, 55),
-            Text = $"영상 밝기 평균/분산 {analysis.AverageBrightness:0.0} / {analysis.BrightnessVariance:0.0}   ·   " +
+            Text = $"영상 밝기 평균/분산 {analysis.AverageBrightness:0.0} / {analysis.BrightnessVariance:0.0} (luma 0–255)   ·   " +
                    $"B {analysis.AverageBlue:0.0}/{analysis.BlueVariance:0.0}  G {analysis.AverageGreen:0.0}/{analysis.GreenVariance:0.0}  R {analysis.AverageRed:0.0}/{analysis.RedVariance:0.0}   ·   " +
                    (analysis.MouseSpeedSampleCount > 0
                        ? $"마우스 기록 감지 · 속도 평균/분산 {analysis.AverageMouseSpeed:0.0} px/s / {analysis.MouseSpeedVariance:0.0} (px/s)² (n={analysis.MouseSpeedSampleCount})"
                        : "마우스 기록 없음 · 마우스 분석을 건너뜀")
         };
+        analysisToolTip.SetToolTip(stats, "Rec. 601 luma. 프레임 중앙 90%를 96px 너비로 축소해 계산하고, 가장 어두운/밝은 픽셀 각 5%를 제외한 평균입니다.");
         var timeline = new RiskTimeline { Analysis = analysis, Dock = DockStyle.Fill, MinimumSize = new Size(300, 190) };
         var selectedTime = new Label
         {

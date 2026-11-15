@@ -1,4 +1,5 @@
 using OpenCvSharp;
+using MotionSickness.Common;
 
 namespace WindowRecorder;
 
@@ -42,7 +43,7 @@ internal static class VideoAnalyzer
                 Cv2.Resize(frame, resized, new OpenCvSharp.Size(), scale, scale, InterpolationFlags.Area);
                 using var gray = new Mat();
                 Cv2.CvtColor(resized, gray, ColorConversionCodes.BGR2GRAY);
-                double brightness = Cv2.Mean(gray).Val0;
+                double brightness = MeasureBrightness(frame);
                 double time = (index - 1) / fps;
                 Scalar bgr = Cv2.Mean(resized);
                 double? mouseSpeed = mouseSpeeds is { Count: > 0 }
@@ -94,6 +95,25 @@ internal static class VideoAnalyzer
         ApplyTemporalExposureRisk(samples);
         progress?.Report(100);
         return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration));
+    }
+
+    private static double MeasureBrightness(Mat bgrFrame)
+    {
+        int sampleHeight = Math.Clamp(96 * bgrFrame.Height / bgrFrame.Width, 54, 96);
+        using var sample = new Mat();
+        Cv2.Resize(bgrFrame, sample, new OpenCvSharp.Size(96, sampleHeight), 0, 0, InterpolationFlags.Linear);
+        int width = sample.Width;
+        int height = sample.Height;
+        int marginX = width / 20;
+        int marginY = height / 20;
+        var luminances = new List<double>((width - marginX * 2) * (height - marginY * 2));
+        for (int y = marginY; y < height - marginY; y++)
+        for (int x = marginX; x < width - marginX; x++)
+        {
+            Vec3b pixel = sample.At<Vec3b>(y, x);
+            luminances.Add(BrightnessMetrics.Luminance(pixel.Item2, pixel.Item1, pixel.Item0));
+        }
+        return BrightnessMetrics.TrimmedMean(luminances);
     }
 
     private static (double Vx, double Vy, double RotationDegrees) MeasureMotion(Mat previous, Mat current, double delta)

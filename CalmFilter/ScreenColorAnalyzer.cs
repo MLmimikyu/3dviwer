@@ -1,4 +1,5 @@
 using System.Drawing.Imaging;
+using MotionSickness.Common;
 
 namespace CalmFilter;
 
@@ -46,7 +47,7 @@ internal static class ScreenColorAnalyzer
         for (int x = marginX; x < sample.Width - marginX; x++)
         {
             Color color = sample.GetPixel(x, y);
-            double luminance = color.R * 0.2126 + color.G * 0.7152 + color.B * 0.0722;
+            double luminance = BrightnessMetrics.Luminance(color.R, color.G, color.B);
             luminances.Add(luminance);
             totalCount++;
             if (luminance < 55) shadowCount++;
@@ -64,9 +65,7 @@ internal static class ScreenColorAnalyzer
         }
 
         if (totalCount == 0 || luminances.Count == 0) return Failed();
-        luminances.Sort();
-        int trim = luminances.Count / 20;
-        double brightness = luminances.Skip(trim).Take(luminances.Count - trim * 2).Average();
+        double brightness = BrightnessMetrics.TrimmedMean(luminances);
         double red = colorPixels.Count > 0 ? colorPixels.Average(c => c.R) : brightness;
         double green = colorPixels.Count > 0 ? colorPixels.Average(c => c.G) : brightness;
         double blue = colorPixels.Count > 0 ? colorPixels.Average(c => c.B) : brightness;

@@ -21,6 +21,7 @@ internal sealed class MouseSmootherEngine : IDisposable
     private double outputSpeed;
     private double rightDiagnosticRemaining;
     private double maxSpeed = 5000;
+    private int sensitivity = 100;
     private int smoothing;
     private IntPtr targetWindow;
     private volatile bool active;
@@ -33,6 +34,11 @@ internal sealed class MouseSmootherEngine : IDisposable
     {
         get { lock (sync) return smoothing; }
         set { lock (sync) smoothing = Math.Clamp(value, 0, 100); }
+    }
+    public int Sensitivity
+    {
+        get { lock (sync) return sensitivity; }
+        set { lock (sync) sensitivity = Math.Clamp(value, 10, 300); }
     }
 
     public double MaxSpeed
@@ -159,8 +165,9 @@ internal sealed class MouseSmootherEngine : IDisposable
             releaseImmediately = !active || targetWindow != destination;
             if (!releaseImmediately)
             {
-                pendingX += -cancelX;
-                pendingY += -cancelY;
+                double scale = sensitivity / 100.0;
+                pendingX += -cancelX * scale;
+                pendingY += -cancelY * scale;
             }
         }
         if (releaseImmediately) EmitMovement(-cancelX, -cancelY, destination);

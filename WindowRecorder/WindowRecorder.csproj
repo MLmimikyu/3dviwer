@@ -17,5 +17,6 @@
   <ItemGroup>
     <PackageReference Include="OpenCvSharp4.Windows" Version="4.13.0.20260627" />
     <PackageReference Include="ScreenRecorderLib" Version="7.0.1" />
+    <Compile Include="..\Shared\BrightnessMetrics.cs" Link="Shared\BrightnessMetrics.cs" />
   </ItemGroup>
 </Project>

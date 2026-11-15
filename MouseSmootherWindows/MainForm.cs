@@ -282,6 +282,8 @@ public sealed class MainForm : UserControl
         smoothingValue.Text = $"{smoothingSlider.Value}%";
     }
 
+    public void SetSensitivity(int value) => engine.Sensitivity = Math.Clamp(value, 10, 300);
+
     public void SetCorrectionActive(bool active)
     {
         if (active && !engine.IsActive) StartSmoothing();

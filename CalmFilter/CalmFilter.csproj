@@ -12,4 +12,7 @@
     <AssemblyName>CalmFilter</AssemblyName>
     <RootNamespace>CalmFilter</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\BrightnessMetrics.cs" Link="Shared\BrightnessMetrics.cs" />
+  </ItemGroup>
 </Project>
