@@ -5,12 +5,9 @@ namespace MouseSmootherWindows;
 
 internal static class NativeMethods
 {
-    internal const int WhMouseLl = 14;
-    internal const int WmMouseMove = 0x0200;
     internal const int WmInput = 0x00FF;
     internal const int WmHotkey = 0x0312;
     internal const uint ModNoRepeat = 0x4000;
-    internal const uint LlMhfInjected = 0x00000001;
     internal const uint InputMouse = 0;
     internal const uint MouseEventMove = 0x0001;
     internal const uint RawInput = 0x10000003;
@@ -22,21 +19,6 @@ internal static class NativeMethods
     internal const ushort MouseMoveAbsolute = 0x0001;
 
     internal delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
-
-    internal delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
-
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct Point { public int X; public int Y; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct MouseHookData
-    {
-        public Point Point;
-        public uint MouseData;
-        public uint Flags;
-        public uint Time;
-        public UIntPtr ExtraInfo;
-    }
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct Input
@@ -105,16 +87,6 @@ internal static class NativeMethods
         public RawInputHeader Header;
         public RawMouse Mouse;
     }
-
-    [DllImport("user32.dll", SetLastError = true)]
-    internal static extern IntPtr SetWindowsHookEx(int idHook, HookProc callback, IntPtr module, uint threadId);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool UnhookWindowsHookEx(IntPtr hook);
-
-    [DllImport("user32.dll")]
-    internal static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern uint SendInput(uint count, Input[] inputs, int size);

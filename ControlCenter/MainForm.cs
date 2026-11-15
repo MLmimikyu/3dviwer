@@ -11,22 +11,25 @@ internal sealed record WindowChoice(IntPtr Handle, string Title)
 
 public sealed class MainForm : Form
 {
-    private static readonly Color Base = Color.FromArgb(26, 36, 56);
-    private static readonly Color Surface = Color.FromArgb(34, 47, 70);
-    private static readonly Color Card = Color.FromArgb(44, 60, 87);
+    // Gulim is installed on Windows and keeps Korean glyphs crisp at pixel-style sizes.
+    private const string UiFont = "Gulim";
+    private static readonly Color Card = Color.FromArgb(27, 39, 61);
+    private static readonly Color PixelBorder = Color.FromArgb(76, 104, 145);
+    private static readonly Color TransparentSurface = Color.FromArgb(1, 2, 3);
     private static readonly Color TextMain = Color.FromArgb(245, 248, 255);
-    private static readonly Color TextMuted = Color.FromArgb(187, 201, 223);
-    private static readonly Color Accent = Color.FromArgb(107, 164, 255);
+    private static readonly Color TextMuted = Color.FromArgb(198, 211, 231);
+    private static readonly Color Accent = Color.FromArgb(111, 245, 204);
 
     private readonly TableLayoutPanel shell = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(1), Margin = Padding.Empty };
-    private readonly ComboBox targetPicker = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, IntegralHeight = false, Font = new Font("Segoe UI", 9F) };
-    private readonly Label targetMessage = new() { AutoSize = true, ForeColor = TextMuted, Font = new Font("Segoe UI", 8F) };
+    private readonly ComboBox targetPicker = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, IntegralHeight = false, Font = new Font(UiFont, 10.5F) };
+    private readonly Label targetMessage = new() { AutoSize = true, ForeColor = TextMuted, Font = new Font(UiFont, 9.5F) };
     private readonly Button refreshButton = new() { Text = "↻", Width = 34, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
-    private readonly Button correctionToggle = new() { Text = "모두 켜기", Width = 96, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Enabled = false };
+    private readonly Button correctionToggle = new() { Text = "전체 ON", Width = 146, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Enabled = false, UseVisualStyleBackColor = false, AccessibleName = "모든 보정 켜기", TextAlign = ContentAlignment.MiddleCenter, Margin = Padding.Empty, Padding = Padding.Empty };
     private readonly Button[] tabs = new Button[4];
-    private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = Base, Visible = false, Margin = Padding.Empty };
+    private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = TransparentSurface, Visible = false, Margin = Padding.Empty };
     private readonly Panel[] pages = new Panel[4];
     private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
+    private readonly List<AccordionSection> integratedSections = new();
     private readonly Panel fovModuleHost = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
     private readonly Panel autoFitModuleHost = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
     private readonly Panel recordingPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14), Visible = false };
@@ -37,14 +40,18 @@ public sealed class MainForm : Form
     private readonly MouseSmootherWindows.MainForm mouse = new() { IntegratedMode = true };
     private readonly Dictionary<string, IControlCenterModule> modules = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Control> pluginViews = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> moduleLoadIssues = new();
     private readonly TrackBar brightnessStrength = new() { Minimum = 0, Maximum = 100, Value = 55, TickFrequency = 10, Width = 230 };
     private readonly NumericUpDown darkThreshold = new() { Minimum = 20, Maximum = 140, Value = 75, Width = 82 };
     private readonly ComboBox colorMode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
     private readonly CheckBox referencePoint = new() { Text = "중앙 기준점 표시", Checked = true, AutoSize = true, ForeColor = TextMain, BackColor = Color.Transparent };
     private readonly Button colorFilterButton;
     private readonly Label filterStatus = new() { AutoSize = true, ForeColor = TextMuted };
-    private readonly TrackBar mouseSpeed = new() { Minimum = 50, Maximum = 20000, Value = 5000, TickFrequency = 1000, Width = 310 };
-    private readonly Label mouseSpeedValue = new() { AutoSize = true, ForeColor = Accent, Font = new Font("Segoe UI", 11F, FontStyle.Bold) };
+    private readonly TrackBar mouseSpeedSlider = new() { Minimum = 50, Maximum = 20000, Value = 5000, TickFrequency = 1000, Width = 380 };
+    private readonly NumericUpDown mouseSpeed = new() { Minimum = 50, Maximum = 20000, Value = 5000, Increment = 250, Width = 80 };
+    private readonly Label mouseSpeedValue = new() { AutoSize = true, ForeColor = Accent, Font = new Font(UiFont, 12F, FontStyle.Bold) };
+    private readonly TrackBar mouseSmoothing = new() { Minimum = 0, Maximum = 100, Value = 0, TickFrequency = 10, Width = 380 };
+    private readonly Label mouseSmoothingValue = new() { AutoSize = true, ForeColor = TextMuted, Font = new Font(UiFont, 10.5F) };
     private readonly Button mouseToggleButton;
     private readonly Button mouseRightTestButton;
     private readonly CheckBox cursorCapture = new() { Text = "마우스 커서 포함", Checked = true, AutoSize = true, ForeColor = TextMain, BackColor = Color.Transparent };
@@ -53,6 +60,7 @@ public sealed class MainForm : Form
     private readonly Button recordStop = null!;
     private readonly Label recordStatus = new() { AutoSize = true, ForeColor = TextMuted };
     private readonly System.Windows.Forms.Timer stateTimer = new() { Interval = 400 };
+    private readonly System.Windows.Forms.Timer drawerAnimationTimer = new() { Interval = 15 };
     private readonly Button minimizeButton;
     private readonly Button expandButton;
     private readonly Button closeButton;
@@ -63,6 +71,13 @@ public sealed class MainForm : Form
     private Point dragStart;
     private Point formStart;
     private bool dragging;
+    private bool revealingSectionsSequentially;
+    private int revealSectionIndex;
+    private AccordionSection? accordionAnimationTarget;
+    private int accordionAnimationTargetHeight;
+
+    private const int AccordionHeaderHeight = 50;
+    private const int AccordionAnimationStep = 24;
 
     public MainForm()
     {
@@ -71,27 +86,29 @@ public sealed class MainForm : Form
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = true;
         TopMost = true;
-        Opacity = 1.0; // Keep text fully opaque; the backdrop/panels supply translucency.
-        BackColor = Base;
-        ClientSize = new Size(474, 150);
-        MinimumSize = new Size(454, 150);
-        MaximumSize = new Size(720, 900);
+        TransparencyKey = TransparentSurface;
+        Opacity = 1.0;
+        Font = new Font(UiFont, 11F);
+        BackColor = TransparentSurface;
+        ClientSize = new Size(550, 172);
+        MinimumSize = new Size(530, 172);
+        MaximumSize = new Size(720, 1100);
         SetStyle(ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer, true);
 
         colorMode.Items.AddRange(["자동 균형", "어두운 장면 밝힘", "블루라이트 감소", "따뜻한 색상 고정"]);
         colorMode.SelectedIndex = 0;
         colorFilterButton = AccentButton("보정 켜기");
         mouseToggleButton = AccentButton("마우스 보정 시작");
-        mouseRightTestButton = QuietButton("오른쪽 이동 1초 테스트");
+        mouseRightTestButton = QuietButton("오른쪽 1초 테스트");
         recordStart = AccentButton("● 녹화 시작");
         recordPause = QuietButton("일시정지");
         recordStop = QuietButton("■ 녹화 정지");
 
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        shell.BackColor = Base;
+        shell.BackColor = TransparentSurface;
         Controls.Add(shell);
 
         shell.Controls.Add(BuildTitleBar(out minimizeButton, out expandButton, out closeButton), 0, 0);
@@ -103,8 +120,8 @@ public sealed class MainForm : Form
         BuildRecordingPage();
         BuildDataPage();
         LoadModules();
-        PopulatePlugin("fov", fovModuleHost, "FOV 보정", "나중에 별도 모듈로 연결할 수 있도록 준비된 자리입니다.");
-        PopulatePlugin("auto-fit", autoFitModuleHost, "자동맞춤", "자동맞춤 기능은 별도 모듈로 연결할 수 있도록 준비했습니다.");
+        PopulatePlugin("fov", fovModuleHost, "FOV 보정", "미완성 기능입니다. 담당 개발자가 구현한 뒤 이 영역에 연결됩니다.");
+        PopulatePlugin("auto-fit", autoFitModuleHost, "자동맞춤", "미완성 기능입니다. 담당 개발자가 구현한 뒤 이 영역에 연결됩니다.");
 
         backendHost.Controls.Add(recorder);
         backendHost.Controls.Add(calm);
@@ -127,8 +144,14 @@ public sealed class MainForm : Form
         };
         mouseSpeed.ValueChanged += (_, _) =>
         {
-            mouse.SetMaximumSpeed(mouseSpeed.Value);
-            mouseSpeedValue.Text = $"{mouseSpeed.Value:N0} counts/s";
+            mouse.SetMaximumSpeed((int)mouseSpeed.Value);
+            mouseSpeedSlider.Value = (int)mouseSpeed.Value;
+        };
+        mouseSpeedSlider.ValueChanged += (_, _) => mouseSpeed.Value = mouseSpeedSlider.Value;
+        mouseSmoothing.ValueChanged += (_, _) =>
+        {
+            mouse.SetSmoothing(mouseSmoothing.Value);
+            mouseSmoothingValue.Text = $"{mouseSmoothing.Value}%";
         };
         mouseToggleButton.Click += (_, _) =>
         {
@@ -136,6 +159,7 @@ public sealed class MainForm : Form
             UpdateMouseButton();
         };
         mouseRightTestButton.Click += (_, _) => mouse.StartRightwardDiagnostic();
+        drawerAnimationTimer.Tick += AnimateDrawerSections;
         recordStart.Click += (_, _) => recorder.StartSelectedRecording();
         recordPause.Click += (_, _) => recorder.ToggleRecordingPause();
         recordStop.Click += (_, _) => recorder.StopActiveRecording();
@@ -151,13 +175,18 @@ public sealed class MainForm : Form
             mouse.CreateControl();
             RefreshTargets();
             ApplyColorSettings();
-            mouse.SetMaximumSpeed(mouseSpeed.Value);
+            mouse.SetMaximumSpeed((int)mouseSpeed.Value);
+            mouse.SetSmoothing(mouseSmoothing.Value);
         };
-        Resize += (_, _) => UpdateRoundedRegion();
+        Activated += (_, _) =>
+        {
+            if (WindowState != FormWindowState.Minimized) TopMost = true;
+        };
         FormClosing += (_, e) =>
         {
             if (!recorder.ConfirmShutdown()) { e.Cancel = true; return; }
             stateTimer.Stop();
+            drawerAnimationTimer.Stop();
             SetAllCorrections(false);
             foreach (var view in pluginViews.Values) view.Dispose();
         };
@@ -172,8 +201,8 @@ public sealed class MainForm : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
-        var mark = new Label { Text = "M", Dock = DockStyle.Fill, ForeColor = Color.White, BackColor = Accent, Font = new Font("Segoe UI", 10F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 8, 0, 8) };
-        var title = new Label { Text = "MOTION SICKNESS", Dock = DockStyle.Fill, ForeColor = TextMain, Font = new Font("Segoe UI", 8.5F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0), Cursor = Cursors.SizeAll };
+        var mark = new Label { Text = "M", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(13, 25, 39), BackColor = Accent, Font = new Font(UiFont, 13F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 8, 0, 8) };
+        var title = new Label { Text = "MOTION SICKNESS", Dock = DockStyle.Fill, ForeColor = TextMain, Font = new Font(UiFont, 10F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0), Cursor = Cursors.SizeAll };
         minimize = ChromeButton("−", "서랍 접기");
         expand = ChromeButton("□", "패널 크기 전환");
         close = ChromeButton("×", "종료");
@@ -203,23 +232,25 @@ public sealed class MainForm : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 74));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 38));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 16));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         targetMessage.Text = "먼저 사용할 창을 선택하세요";
         targetPicker.BackColor = Color.FromArgb(244, 247, 252);
         targetPicker.ForeColor = Color.FromArgb(30, 42, 63);
-        refreshButton.FlatAppearance.BorderSize = 0;
-        refreshButton.BackColor = Color.FromArgb(58, 79, 112);
+        refreshButton.FlatAppearance.BorderSize = 2;
+        refreshButton.FlatAppearance.BorderColor = PixelBorder;
+        refreshButton.BackColor = Color.FromArgb(37, 56, 82);
         refreshButton.ForeColor = TextMain;
-        correctionToggle.FlatAppearance.BorderSize = 0;
-        correctionToggle.BackColor = Color.FromArgb(68, 119, 191);
+        correctionToggle.FlatAppearance.BorderSize = 2;
+        correctionToggle.FlatAppearance.BorderColor = Accent;
+        correctionToggle.BackColor = Color.FromArgb(34, 82, 78);
         correctionToggle.ForeColor = Color.White;
-        correctionToggle.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-        correctionToggle.FlatAppearance.MouseOverBackColor = Color.FromArgb(83, 140, 216);
+        correctionToggle.Font = new Font(UiFont, 10.5F, FontStyle.Bold);
+        correctionToggle.FlatAppearance.MouseOverBackColor = Color.FromArgb(45, 108, 97);
         layout.Controls.Add(targetMessage, 0, 0);
         layout.SetColumnSpan(targetMessage, 4);
-        layout.Controls.Add(new Label { Text = "대상 창", Dock = DockStyle.Fill, ForeColor = TextMain, Font = new Font("Segoe UI", 8.4F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+        layout.Controls.Add(new Label { Text = "대상 창", Dock = DockStyle.Fill, ForeColor = TextMain, Font = new Font(UiFont, 10F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
         layout.Controls.Add(targetPicker, 1, 1);
         layout.Controls.Add(refreshButton, 2, 1);
         layout.Controls.Add(correctionToggle, 3, 1);
@@ -235,9 +266,11 @@ public sealed class MainForm : Form
         {
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
             int index = i;
-            var button = new Button { Text = labels[i], Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(66, 83, 110), ForeColor = i == 3 ? TextMain : Color.FromArgb(117, 133, 157), Font = new Font("Segoe UI", 8.6F, FontStyle.Bold), Margin = new Padding(2, 1, 2, 1), Enabled = i == 3, Cursor = Cursors.Hand };
-            button.FlatAppearance.BorderSize = 0;
-            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(77, 106, 151);
+            var button = new Button { Text = labels[i], Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(32, 47, 70), ForeColor = i == 3 ? TextMain : Color.FromArgb(143, 161, 190), Font = new Font(UiFont, 10F, FontStyle.Bold), Margin = new Padding(2, 1, 2, 1), Enabled = i == 3, Cursor = Cursors.Hand };
+            button.UseVisualStyleBackColor = false;
+            button.FlatAppearance.BorderSize = 2;
+            button.FlatAppearance.BorderColor = PixelBorder;
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(47, 69, 101);
             button.Click += (_, _) => OpenTab(index);
             tabs[i] = button;
             row.Controls.Add(button, i, 0);
@@ -259,9 +292,6 @@ public sealed class MainForm : Form
 
     private void BuildIntegratedPage()
     {
-        var content = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent, Padding = new Padding(4) };
-        content.Controls.Add(SectionTitle("화면 보정", "밝기와 색상을 선택한 창에 부드럽게 적용합니다."));
-
         var brightnessCard = NewCard(430, 202);
         brightnessCard.Controls.Add(CardTitle("밝기 · 색상"));
         AddRow(brightnessCard, "밝기 보정 강도", brightnessStrength, 42);
@@ -275,28 +305,253 @@ public sealed class MainForm : Form
         colorFilterButton.Location = new Point(16, 164);
         filterStatus.Location = new Point(154, 172);
         brightnessCard.Controls.Add(filterStatus);
-        content.Controls.Add(brightnessCard);
 
-        content.Controls.Add(SectionTitle("마우스 보정", "선택한 창이 활성일 때만 적용됩니다. 게임 안에서는 Raw Input을 꺼야 합니다."));
-        var mouseCard = NewCard(430, 132);
-        mouseCard.Controls.Add(CardTitle("최대 상대 입력량"));
-        mouseSpeedValue.Text = $"{mouseSpeed.Value:N0} counts/s";
-        mouseSpeed.Location = new Point(16, 48);
-        mouseSpeedValue.Location = new Point(335, 53);
-        mouseCard.Controls.Add(mouseSpeed);
-        mouseCard.Controls.Add(mouseSpeedValue);
-        mouseToggleButton.Location = new Point(16, 88);
-        mouseCard.Controls.Add(mouseToggleButton);
-        mouseRightTestButton.Location = new Point(184, 88);
+        var mouseCard = NewCard(430, 262);
+        var mouseLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 7,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        mouseLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+        mouseLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        foreach (int height in new[] { 26, 30, 48, 26, 48, 20, 40 })
+            mouseLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+
+        var mouseTitle = CardTitle("마우스 절대 속도 제한");
+        mouseLayout.Controls.Add(mouseTitle, 0, 0);
+        mouseLayout.SetColumnSpan(mouseTitle, 2);
+
+        var speedLabel = new Label
+        {
+            Text = "절대 속도 상한",
+            AutoSize = true,
+            ForeColor = TextMain,
+            Anchor = AnchorStyles.Left,
+            Margin = Padding.Empty
+        };
+        mouseLayout.Controls.Add(speedLabel, 0, 1);
+
+        var speedInputRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        mouseSpeed.Margin = new Padding(0, 2, 4, 0);
+        speedInputRow.Controls.Add(mouseSpeed);
+        speedInputRow.Controls.Add(new Label
+        {
+            Text = "counts/s",
+            AutoSize = true,
+            ForeColor = TextMuted,
+            Margin = new Padding(0, 5, 0, 0)
+        });
+        mouseLayout.Controls.Add(speedInputRow, 1, 1);
+
+        mouseSpeedSlider.Dock = DockStyle.Fill;
+        mouseSpeedSlider.Margin = new Padding(0, 0, 0, 2);
+        mouseLayout.Controls.Add(mouseSpeedSlider, 0, 2);
+        mouseLayout.SetColumnSpan(mouseSpeedSlider, 2);
+
+        var smoothingLabel = new Label
+        {
+            Text = "부드러움",
+            AutoSize = true,
+            ForeColor = TextMain,
+            Anchor = AnchorStyles.Left,
+            Margin = Padding.Empty
+        };
+        mouseLayout.Controls.Add(smoothingLabel, 0, 3);
+        mouseSmoothingValue.Dock = DockStyle.Fill;
+        mouseSmoothingValue.TextAlign = ContentAlignment.MiddleRight;
+        mouseSmoothingValue.Margin = new Padding(0, 0, 3, 0);
+        mouseLayout.Controls.Add(mouseSmoothingValue, 1, 3);
+
+        mouseSmoothing.Dock = DockStyle.Fill;
+        mouseSmoothing.Margin = new Padding(0, 0, 0, 2);
+        mouseLayout.Controls.Add(mouseSmoothing, 0, 4);
+        mouseLayout.SetColumnSpan(mouseSmoothing, 2);
+
+        mouseSpeedValue.Text = string.Empty;
+        mouseSpeedValue.ForeColor = Color.OrangeRed;
+        mouseSpeedValue.Dock = DockStyle.Fill;
+        mouseSpeedValue.TextAlign = ContentAlignment.MiddleLeft;
+        mouseSpeedValue.Margin = Padding.Empty;
+        mouseLayout.Controls.Add(mouseSpeedValue, 0, 5);
+        mouseLayout.SetColumnSpan(mouseSpeedValue, 2);
+
+        var mouseButtons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        mouseToggleButton.Margin = new Padding(0, 1, 8, 0);
+        mouseRightTestButton.Margin = new Padding(0, 1, 0, 0);
         mouseRightTestButton.Enabled = false;
-        mouseCard.Controls.Add(mouseRightTestButton);
-        content.Controls.Add(mouseCard);
+        mouseButtons.Controls.Add(mouseToggleButton);
+        mouseButtons.Controls.Add(mouseRightTestButton);
+        mouseLayout.Controls.Add(mouseButtons, 0, 6);
+        mouseLayout.SetColumnSpan(mouseButtons, 2);
+        mouseCard.Controls.Add(mouseLayout);
 
-        content.Controls.Add(SectionTitle("FOV 보정", "FOV 기능은 외부 모듈로 추가할 수 있습니다."));
-        var fovCard = NewCard(430, 108);
+        var fovCard = NewCard(430, 130);
         fovCard.Controls.Add(fovModuleHost);
-        content.Controls.Add(fovCard);
-        pages[0].Controls.Add(content);
+
+        correctionContent.Padding = new Padding(8, 8, 8, 12);
+        correctionContent.Controls.Add(CreateAccordionSection("화면 보정", brightnessCard));
+        correctionContent.Controls.Add(CreateAccordionSection("마우스 보정", mouseCard));
+        correctionContent.Controls.Add(CreateAccordionSection("FOV", fovCard));
+        pages[0].Controls.Add(correctionContent);
+    }
+
+    private Control CreateAccordionSection(string title, Control content)
+    {
+        var section = new Panel
+        {
+            Width = 450,
+            Height = AccordionHeaderHeight + content.Height,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 4, 0, 4)
+        };
+        var body = new Panel
+        {
+            Location = new Point(0, AccordionHeaderHeight),
+            Size = new Size(450, content.Height),
+            BackColor = Color.Transparent
+        };
+        content.Dock = DockStyle.Fill;
+        body.Controls.Add(content);
+
+        var header = new Button
+        {
+            Location = Point.Empty,
+            Size = new Size(450, AccordionHeaderHeight),
+            Text = $"▾    {title}",
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(14, 0, 8, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(49, 67, 96),
+            ForeColor = TextMain,
+            Font = new Font(UiFont, 11.5F, FontStyle.Bold),
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+            Margin = Padding.Empty
+        };
+        header.FlatAppearance.BorderSize = 2;
+        header.FlatAppearance.BorderColor = PixelBorder;
+        header.FlatAppearance.MouseOverBackColor = Color.FromArgb(65, 91, 132);
+
+        section.Controls.Add(body);
+        section.Controls.Add(header);
+        var item = new AccordionSection(title, section, body, header, AccordionHeaderHeight + content.Height);
+        integratedSections.Add(item);
+        header.Click += (_, _) => ToggleAccordionSection(item);
+        return section;
+    }
+
+    private void BeginIntegratedReveal()
+    {
+        drawerAnimationTimer.Stop();
+        accordionAnimationTarget = null;
+        revealingSectionsSequentially = true;
+        revealSectionIndex = 0;
+        correctionContent.AutoScrollPosition = Point.Empty;
+        foreach (AccordionSection section in integratedSections)
+        {
+            section.IsExpanded = true;
+            section.Body.Visible = true;
+            section.Root.Height = 0;
+            UpdateAccordionHeader(section);
+        }
+        drawerAnimationTimer.Start();
+    }
+
+    private void ToggleAccordionSection(AccordionSection section)
+    {
+        if (revealingSectionsSequentially)
+        {
+            drawerAnimationTimer.Stop();
+            revealingSectionsSequentially = false;
+            foreach (AccordionSection item in integratedSections)
+                SetAccordionSectionHeight(item, item.IsExpanded ? item.ExpandedHeight : AccordionHeaderHeight);
+        }
+
+        if (accordionAnimationTarget is not null)
+        {
+            SetAccordionSectionHeight(
+                accordionAnimationTarget,
+                accordionAnimationTarget.IsExpanded ? accordionAnimationTarget.ExpandedHeight : AccordionHeaderHeight);
+            accordionAnimationTarget = null;
+            drawerAnimationTimer.Stop();
+        }
+
+        section.IsExpanded = !section.IsExpanded;
+        section.Body.Visible = true;
+        accordionAnimationTarget = section;
+        accordionAnimationTargetHeight = section.IsExpanded ? section.ExpandedHeight : AccordionHeaderHeight;
+        UpdateAccordionHeader(section);
+        drawerAnimationTimer.Start();
+    }
+
+    private void AnimateDrawerSections(object? sender, EventArgs e)
+    {
+        if (revealingSectionsSequentially)
+        {
+            if (revealSectionIndex >= integratedSections.Count)
+            {
+                revealingSectionsSequentially = false;
+                drawerAnimationTimer.Stop();
+                return;
+            }
+
+            AccordionSection section = integratedSections[revealSectionIndex];
+            section.Root.Height = Math.Min(section.Root.Height + AccordionAnimationStep, section.ExpandedHeight);
+            if (section.Root.Height >= section.ExpandedHeight) revealSectionIndex++;
+            return;
+        }
+
+        if (accordionAnimationTarget is not { } target)
+        {
+            drawerAnimationTimer.Stop();
+            return;
+        }
+
+        int difference = accordionAnimationTargetHeight - target.Root.Height;
+        if (Math.Abs(difference) <= AccordionAnimationStep)
+            target.Root.Height = accordionAnimationTargetHeight;
+        else
+            target.Root.Height += Math.Sign(difference) * AccordionAnimationStep;
+
+        if (target.Root.Height != accordionAnimationTargetHeight) return;
+        if (!target.IsExpanded) target.Body.Visible = false;
+        accordionAnimationTarget = null;
+        drawerAnimationTimer.Stop();
+    }
+
+    private static void SetAccordionSectionHeight(AccordionSection section, int height)
+    {
+        section.Root.Height = height;
+        section.Body.Visible = section.IsExpanded;
+    }
+
+    private static void UpdateAccordionHeader(AccordionSection section)
+    {
+        section.Header.Text = $"{(section.IsExpanded ? "▾" : "▸")}    {section.Title}";
+        section.Header.BackColor = section.IsExpanded
+            ? Color.FromArgb(54, 77, 112)
+            : Color.FromArgb(43, 58, 82);
+        section.Header.FlatAppearance.BorderColor = section.IsExpanded ? Accent : PixelBorder;
     }
 
     private void BuildRecordingPage()
@@ -352,7 +607,10 @@ public sealed class MainForm : Form
                 foreach (Type type in assembly.GetTypes().Where(type => !type.IsAbstract && typeof(IControlCenterModule).IsAssignableFrom(type)))
                     if (Activator.CreateInstance(type) is IControlCenterModule module) modules[module.Id] = module;
             }
-            catch { }
+            catch (Exception exception)
+            {
+                moduleLoadIssues.Add($"{Path.GetFileName(path)}: {exception.GetBaseException().Message}");
+            }
         }
     }
 
@@ -364,21 +622,32 @@ public sealed class MainForm : Form
             old.Dispose();
         }
         pluginViews.Remove(id);
+        string statusText = "미완성 · 개발 예정";
+        string detailsText = description;
         if (modules.TryGetValue(id, out var module) && targetPicker.SelectedItem is WindowChoice target)
         {
             try
             {
                 var view = module.CreateView(new ControlCenterModuleContext(target.Handle));
                 view.Dock = DockStyle.Fill;
+                view.AccessibleName = module.DisplayName;
                 host.Controls.Add(view);
                 pluginViews[id] = view;
                 return;
             }
-            catch { }
+            catch (Exception exception)
+            {
+                statusText = "모듈 연결 오류";
+                detailsText = $"{module.DisplayName} 화면을 만들지 못했습니다.\n{exception.GetBaseException().Message}";
+            }
         }
-        var status = new Label { Text = "외부 모듈 대기", AutoSize = true, ForeColor = Accent, Font = new Font("Segoe UI", 8F, FontStyle.Bold), Location = new Point(14, 13) };
-        var titleLabel = new Label { Text = title, AutoSize = true, ForeColor = TextMain, Font = new Font("Segoe UI", 10F, FontStyle.Bold), Location = new Point(14, 34) };
-        var details = new Label { Text = description, AutoSize = true, ForeColor = TextMuted, Font = new Font("Segoe UI", 8F), Location = new Point(14, 60) };
+        else if (moduleLoadIssues.Count > 0)
+        {
+            detailsText += $"\nDLL 로드 확인: {moduleLoadIssues[0]}";
+        }
+        var status = new Label { Text = statusText, AutoSize = true, ForeColor = statusText.StartsWith("모듈", StringComparison.Ordinal) ? Color.FromArgb(255, 145, 125) : Accent, Font = new Font(UiFont, 10F, FontStyle.Bold), Location = new Point(14, 13) };
+        var titleLabel = new Label { Text = title, AutoSize = true, ForeColor = TextMain, Font = new Font(UiFont, 12F, FontStyle.Bold), Location = new Point(14, 38) };
+        var details = new Label { Text = detailsText, AutoSize = true, MaximumSize = new Size(405, 0), ForeColor = TextMuted, Font = new Font(UiFont, 10F), Location = new Point(14, 70) };
         host.Controls.AddRange([status, titleLabel, details]);
     }
 
@@ -404,7 +673,7 @@ public sealed class MainForm : Form
         {
             mouse.UseSharedWindow(IntPtr.Zero, string.Empty);
             targetMessage.Text = "먼저 사용할 창을 선택하세요";
-            foreach (Button tab in tabs.Take(3)) tab.Enabled = false;
+            SetFeatureTabsEnabled(false);
             correctionToggle.Enabled = false;
             SetAllCorrections(false);
             if (drawerOpen && selectedTab < 3) CollapseDrawer();
@@ -416,11 +685,11 @@ public sealed class MainForm : Form
         calm.ConfigureSharedWindow(selected.Handle, selected.Title);
         mouse.UseSharedWindow(selected.Handle, selected.Title);
         correctionToggle.Enabled = true;
-        foreach (Button tab in tabs.Take(3)) tab.Enabled = true;
+        SetFeatureTabsEnabled(true);
         foreach (string id in new[] { "fov", "auto-fit" })
         {
-            if (id == "fov") PopulatePlugin(id, fovModuleHost, "FOV 보정", "FOV 기능은 외부 모듈로 추가할 수 있습니다.");
-            else PopulatePlugin(id, autoFitModuleHost, "자동맞춤", "자동맞춤 기능은 외부 모듈로 연결할 수 있습니다.");
+            if (id == "fov") PopulatePlugin(id, fovModuleHost, "FOV 보정", "미완성 기능입니다. 담당 개발자가 구현한 뒤 이 영역에 연결됩니다.");
+            else PopulatePlugin(id, autoFitModuleHost, "자동맞춤", "미완성 기능입니다. 담당 개발자가 구현한 뒤 이 영역에 연결됩니다.");
         }
         ApplyColorSettings();
         UpdateCorrectionToggle();
@@ -447,7 +716,27 @@ public sealed class MainForm : Form
     {
         bool anyEnabled = calm.IsFilterEnabled || mouse.IsActive ||
             modules.Values.OfType<IControlCenterCorrectionModule>().Any(module => module.IsEnabled);
-        correctionToggle.Text = anyEnabled ? "모두 끄기" : "모두 켜기";
+        bool hasTarget = targetPicker.SelectedItem is WindowChoice;
+        correctionToggle.Enabled = hasTarget;
+        correctionToggle.Text = anyEnabled ? "전체 OFF" : "전체 ON";
+        correctionToggle.AccessibleName = anyEnabled ? "모든 보정 끄기" : "모든 보정 켜기";
+        correctionToggle.BackColor = !hasTarget
+            ? Color.FromArgb(39, 45, 57)
+            : anyEnabled ? Color.FromArgb(34, 82, 78) : Color.FromArgb(32, 47, 70);
+        correctionToggle.ForeColor = Color.White;
+        correctionToggle.FlatAppearance.BorderColor = hasTarget ? Accent : PixelBorder;
+    }
+
+    private void SetFeatureTabsEnabled(bool enabled)
+    {
+        foreach (Button tab in tabs.Take(3))
+        {
+            tab.Enabled = enabled;
+            tab.UseVisualStyleBackColor = false;
+            tab.BackColor = enabled ? Color.FromArgb(32, 47, 70) : Color.FromArgb(24, 34, 51);
+            tab.ForeColor = enabled ? TextMuted : Color.FromArgb(117, 133, 157);
+            tab.FlatAppearance.BorderColor = enabled ? PixelBorder : Color.FromArgb(52, 62, 80);
+        }
     }
 
     private void ApplyColorSettings() => calm.SetIntegratedOptions(brightnessStrength.Value, (int)darkThreshold.Value, colorMode.SelectedIndex, referencePoint.Checked);
@@ -463,7 +752,9 @@ public sealed class MainForm : Form
     {
         mouseToggleButton.Text = mouse.IsActive ? "마우스 보정 중지" : "마우스 보정 시작";
         mouseRightTestButton.Enabled = mouse.IsActive;
-        mouseSpeedValue.Text = $"{mouse.MaximumSpeed:N0} counts/s";
+        mouseSpeedValue.Text = mouse.OutputFailed
+            ? "입력 전송 실패"
+            : string.Empty;
     }
 
     private void RefreshStatus()
@@ -484,30 +775,57 @@ public sealed class MainForm : Form
     {
         if (index < 0 || index > 3 || (index < 3 && targetPicker.SelectedItem is not WindowChoice)) return;
         if (drawerOpen && selectedTab == index) { CollapseDrawer(); return; }
+        drawerAnimationTimer.Stop();
+        revealingSectionsSequentially = false;
+        accordionAnimationTarget = null;
         selectedTab = index;
         drawerOpen = true;
         drawer.Visible = true;
+        Opacity = 1.0;
         for (int i = 0; i < pages.Length; i++) pages[i].Visible = i == index;
         for (int i = 0; i < tabs.Length; i++)
         {
-            tabs[i].BackColor = i == index ? Color.FromArgb(63, 100, 153) : Color.FromArgb(66, 83, 110);
-            tabs[i].ForeColor = i == index ? Color.White : (i < 3 && !tabs[i].Enabled ? Color.FromArgb(117, 133, 157) : TextMain);
+            tabs[i].BackColor = i == index ? Color.FromArgb(37, 80, 78) : Color.FromArgb(32, 47, 70);
+            tabs[i].ForeColor = i == index ? TextMain : (i < 3 && !tabs[i].Enabled ? Color.FromArgb(117, 133, 157) : TextMuted);
+            tabs[i].FlatAppearance.BorderColor = i == index ? Accent : PixelBorder;
         }
-        ResizeDocked(new Size(510, large ? ExpandedHeight() : 650));
+        ResizeDocked(new Size(550, GetDrawerHeight(index)));
+        if (index == 0) BeginIntegratedReveal();
     }
 
     private void CollapseDrawer()
     {
+        drawerAnimationTimer.Stop();
+        revealingSectionsSequentially = false;
+        accordionAnimationTarget = null;
+        foreach (AccordionSection section in integratedSections)
+        {
+            section.IsExpanded = false;
+            section.Body.Visible = false;
+            section.Root.Height = AccordionHeaderHeight;
+            UpdateAccordionHeader(section);
+        }
         drawerOpen = false;
         drawer.Visible = false;
-        ResizeDocked(new Size(474, 150));
+        Opacity = 1.0;
+        ResizeDocked(new Size(550, 172));
     }
 
     private void ToggleExpanded()
     {
         large = !large;
-        if (!drawerOpen) OpenTab(targetPicker.SelectedItem is WindowChoice ? Math.Max(selectedTab, 0) : 3);
-        ResizeDocked(new Size(large ? 650 : 510, large ? ExpandedHeight() : 650));
+        if (!drawerOpen)
+        {
+            OpenTab(targetPicker.SelectedItem is WindowChoice ? Math.Max(selectedTab, 0) : 3);
+            return;
+        }
+        ResizeDocked(new Size(550, GetDrawerHeight(selectedTab)));
+    }
+
+    private int GetDrawerHeight(int tabIndex)
+    {
+        if (large) return ExpandedHeight();
+        return tabIndex == 0 ? Math.Min(1000, ExpandedHeight()) : 650;
     }
 
     private static int ExpandedHeight() => Math.Max(500, Screen.PrimaryScreen?.WorkingArea.Height - 30 ?? 760);
@@ -515,16 +833,14 @@ public sealed class MainForm : Form
     private void ResizeDocked(Size size)
     {
         var area = Screen.FromPoint(Location).WorkingArea;
-        ClientSize = size;
+        ClientSize = new Size(550, Math.Min(size.Height, area.Height - 14));
         Location = new Point(Math.Max(area.Left + 8, area.Right - Width - 14), area.Top + 14);
-        UpdateRoundedRegion();
     }
 
     private void DockToTopRight()
     {
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(area.Right - Width - 14, area.Top + 14);
-        UpdateRoundedRegion();
     }
 
     private void BeginDrag(object? sender, MouseEventArgs e)
@@ -542,87 +858,110 @@ public sealed class MainForm : Form
         Location = new Point(formStart.X + now.X - dragStart.X, formStart.Y + now.Y - dragStart.Y);
     }
 
-    private void UpdateRoundedRegion()
-    {
-        if (Width <= 0 || Height <= 0) return;
-        using var path = new System.Drawing.Drawing2D.GraphicsPath();
-        const int d = 18;
-        path.AddArc(0, 0, d, d, 180, 90);
-        path.AddArc(Width - d - 1, 0, d, d, 270, 90);
-        path.AddArc(Width - d - 1, Height - d - 1, d, d, 0, 90);
-        path.AddArc(0, Height - d - 1, d, d, 90, 90);
-        path.CloseFigure();
-        Region = new Region(path);
-    }
-
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
     }
 
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        base.OnPaint(e);
-        using var pen = new Pen(Color.FromArgb(128, 151, 184, 219), 1F);
-        e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
-    }
-
     private static Button ChromeButton(string text, string accessibleName)
     {
-        var button = new Button { Text = text, AccessibleName = accessibleName, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(40, 52, 74), ForeColor = TextMain, Font = new Font("Segoe UI", 12F), Margin = new Padding(1, 6, 1, 6), Cursor = Cursors.Hand };
-        button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(72, 91, 121);
+        var button = new Button { Text = text, AccessibleName = accessibleName, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(25, 37, 58), ForeColor = TextMain, Font = new Font(UiFont, 13F), Margin = new Padding(1, 6, 1, 6), Cursor = Cursors.Hand };
+        button.FlatAppearance.BorderSize = 2;
+        button.FlatAppearance.BorderColor = PixelBorder;
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(47, 69, 101);
         return button;
     }
 
     private static Button AccentButton(string text)
     {
-        var button = new Button { Text = text, AutoSize = true, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(68, 119, 191), ForeColor = Color.White, Font = new Font("Segoe UI", 8.7F, FontStyle.Bold), Cursor = Cursors.Hand, Padding = new Padding(12, 0, 12, 0) };
-        button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(83, 140, 216);
+        var button = new Button { Text = text, AutoSize = true, Height = 36, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(34, 82, 78), ForeColor = Color.White, Font = new Font(UiFont, 10.2F, FontStyle.Bold), Cursor = Cursors.Hand, Padding = new Padding(12, 0, 12, 0) };
+        button.FlatAppearance.BorderSize = 2;
+        button.FlatAppearance.BorderColor = Accent;
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(45, 108, 97);
         return button;
     }
 
     private static Button QuietButton(string text)
     {
-        var button = new Button { Text = text, AutoSize = true, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(57, 72, 98), ForeColor = TextMain, Font = new Font("Segoe UI", 8.5F), Cursor = Cursors.Hand, Padding = new Padding(10, 0, 10, 0) };
-        button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(76, 95, 126);
+        var button = new Button { Text = text, AutoSize = true, Height = 36, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(34, 47, 70), ForeColor = TextMain, Font = new Font(UiFont, 10F), Cursor = Cursors.Hand, Padding = new Padding(10, 0, 10, 0) };
+        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderColor = PixelBorder;
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(47, 69, 101);
         return button;
     }
 
     private static GlassPanel NewCard(int width, int height) => new() { Width = width, Height = height, BackColor = Card, Padding = new Padding(12), Margin = new Padding(2, 5, 2, 8) };
 
-    private static Label CardTitle(string text) => new() { Text = text, AutoSize = true, ForeColor = TextMain, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(14, 12), BackColor = Color.Transparent };
+    private static Label CardTitle(string text) => new() { Text = text, AutoSize = true, ForeColor = Accent, Font = new Font(UiFont, 11.5F, FontStyle.Bold), Location = new Point(14, 12), BackColor = Color.Transparent };
 
     private static Control SectionTitle(string title, string subtitle)
     {
-        var panel = new Panel { Width = 430, Height = 42, BackColor = Color.Transparent, Margin = new Padding(3, 3, 3, 1) };
-        panel.Controls.Add(new Label { Text = title, AutoSize = true, ForeColor = TextMain, Font = new Font("Segoe UI", 10F, FontStyle.Bold), Location = new Point(2, 0), BackColor = Color.Transparent });
-        panel.Controls.Add(new Label { Text = subtitle, AutoSize = true, ForeColor = TextMuted, Font = new Font("Segoe UI", 8F), Location = new Point(3, 22), BackColor = Color.Transparent });
+        var panel = new Panel { Width = 430, Height = 46, BackColor = Color.Transparent, Margin = new Padding(3, 3, 3, 1) };
+        panel.Controls.Add(new Label { Text = title, AutoSize = true, ForeColor = TextMain, Font = new Font(UiFont, 11.5F, FontStyle.Bold), Location = new Point(2, 0), BackColor = Color.Transparent });
+        panel.Controls.Add(new Label { Text = subtitle, AutoSize = true, ForeColor = TextMuted, Font = new Font(UiFont, 9.5F), Location = new Point(3, 24), BackColor = Color.Transparent });
         return panel;
     }
 
     private static void AddRow(Control card, string label, Control control, int top)
     {
-        card.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = TextMain, Font = new Font("Segoe UI", 8.3F), Location = new Point(16, top + 5), BackColor = Color.Transparent });
+        card.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = TextMain, Font = new Font(UiFont, 10.5F), Location = new Point(16, top + 5), BackColor = Color.Transparent });
         control.Location = new Point(153, top);
         card.Controls.Add(control);
     }
 
-    private static void OpenDataFolder(object? sender, EventArgs e)
+    private void OpenDataFolder(object? sender, EventArgs e)
     {
         string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MotionSicknessDetector");
         Directory.CreateDirectory(path);
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        OpenFolder(path);
     }
 
-    private static void OpenVideoFolder(object? sender, EventArgs e)
+    private void OpenVideoFolder(object? sender, EventArgs e)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "WindowRecorder", "WindowRecorder.csproj"))) directory = directory.Parent;
         string? path = directory is null ? null : Path.Combine(directory.FullName, "test-videos");
-        if (path is not null && Directory.Exists(path)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        if (path is null || !Directory.Exists(path))
+        {
+            MessageBox.Show(this, "테스트 영상 폴더를 찾을 수 없습니다.", "폴더 열기", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        OpenFolder(path);
+    }
+
+    private void OpenFolder(string path)
+    {
+        try
+        {
+            TopMost = false;
+            WindowState = FormWindowState.Minimized;
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            WindowState = FormWindowState.Normal;
+            TopMost = true;
+            MessageBox.Show(this, $"폴더를 열지 못했습니다.\n{ex.Message}", "폴더 열기", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private sealed class AccordionSection
+    {
+        public string Title { get; }
+        public Panel Root { get; }
+        public Panel Body { get; }
+        public Button Header { get; }
+        public int ExpandedHeight { get; }
+        public bool IsExpanded { get; set; }
+
+        public AccordionSection(string title, Panel root, Panel body, Button header, int expandedHeight)
+        {
+            Title = title;
+            Root = root;
+            Body = body;
+            Header = header;
+            ExpandedHeight = expandedHeight;
+        }
     }
 
 }
@@ -635,5 +974,17 @@ internal sealed class GlassPanel : Panel
     {
         using var brush = new SolidBrush(BackColor);
         e.Graphics.FillRectangle(brush, ClientRectangle);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (Width < 8 || Height < 8) return;
+
+        using var edge = new Pen(Color.FromArgb(76, 104, 145), 2F);
+        using var accent = new SolidBrush(Color.FromArgb(111, 245, 204));
+        e.Graphics.DrawRectangle(edge, 1, 1, Width - 3, Height - 3);
+        e.Graphics.FillRectangle(accent, 1, 1, 6, 4);
+        e.Graphics.FillRectangle(accent, Width - 7, Height - 5, 6, 4);
     }
 }

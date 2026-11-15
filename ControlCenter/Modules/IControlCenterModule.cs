@@ -1,6 +1,9 @@
 namespace ControlCenter.Modules;
 
-/// <summary>A separately built ControlCenter plugin that supplies a tool view.</summary>
+/// <summary>
+/// Contract for a separately developed feature module. Build it as a DLL and
+/// place it in the application's Modules folder to fill the matching UI slot.
+/// </summary>
 public interface IControlCenterModule
 {
     string Id { get; }
@@ -8,12 +11,12 @@ public interface IControlCenterModule
     Control CreateView(ControlCenterModuleContext context);
 }
 
-/// <summary>Optional contract for modules controlled by the shared corrections switch.</summary>
+/// <summary>Optional contract for modules controlled by the shared correction toggle.</summary>
 public interface IControlCenterCorrectionModule
 {
     bool IsEnabled { get; }
     void SetEnabled(bool enabled);
 }
 
-/// <summary>Shared state passed to optional modules.</summary>
+/// <summary>State for the currently selected top-level window, passed to a module view.</summary>
 public sealed record ControlCenterModuleContext(IntPtr? TargetWindowHandle);
