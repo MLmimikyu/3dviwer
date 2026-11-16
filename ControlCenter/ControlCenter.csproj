@@ -13,6 +13,7 @@
     <RootNamespace>ControlCenter</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\WindowChoice.cs" Link="Shared\WindowChoice.cs" />
     <ProjectReference Include="..\WindowRecorder\WindowRecorder.csproj" />
     <ProjectReference Include="..\CalmFilter\CalmFilter.csproj" />
     <ProjectReference Include="..\MouseSmootherWindows\MouseSmootherWindows.csproj" />

@@ -132,8 +132,10 @@ public sealed class LocalDataStore : IDisposable
         return profile;
     });
 
-    public Profile GetProfile(string profileId) =>
-        Read(index => index.Profiles.FirstOrDefault(p => p.Id == profileId))
+    public Profile GetProfile(string profileId) => Read(index => RequireProfile(index, profileId));
+
+    internal static Profile RequireProfile(StoreIndex index, string profileId) =>
+        index.Profiles.FirstOrDefault(profile => profile.Id == profileId)
         ?? throw new KeyNotFoundException($"Unknown profile {profileId}");
 
     public IReadOnlyList<Profile> ListProfiles() => Read(index => index.Profiles.ToList());

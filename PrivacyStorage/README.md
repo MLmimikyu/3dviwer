@@ -14,11 +14,11 @@
 
 ## 다른 앱에 추가하기
 
-`.csproj`에 다음을 추가합니다.
+현재 Windows 앱의 프로젝트 파일에는 이 소스가 연결되어 있지 않습니다. 앱에서 사용하려면 `.csproj`에 다음을 추가합니다.
 
 ```xml
 <ItemGroup>
-  <Compile Include="..\Shared\PrivacyStorage\*.cs" Link="PrivacyStorage\%(Filename)%(Extension)" />
+  <Compile Include="..\PrivacyStorage\*.cs" Link="PrivacyStorage\%(Filename)%(Extension)" />
 </ItemGroup>
 ```
 

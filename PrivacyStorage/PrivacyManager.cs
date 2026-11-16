@@ -135,8 +135,7 @@ public sealed class PrivacyManager : IDisposable
 
         return store.Update(index =>
         {
-            Profile profile = index.Profiles.FirstOrDefault(p => p.Id == recording.ProfileId)
-                ?? throw new KeyNotFoundException($"Unknown profile {recording.ProfileId}");
+            Profile profile = LocalDataStore.RequireProfile(index, recording.ProfileId);
             var info = new RecordingInfo
             {
                 Id = recording.Id,
@@ -170,8 +169,7 @@ public sealed class PrivacyManager : IDisposable
         ValidateRetention(days);
         store.Update(index =>
         {
-            Profile profile = index.Profiles.FirstOrDefault(p => p.Id == profileId)
-                ?? throw new KeyNotFoundException($"Unknown profile {profileId}");
+            Profile profile = LocalDataStore.RequireProfile(index, profileId);
             profile.RetentionDays = days;
             foreach (RecordingInfo r in index.Recordings.Where(x => x.ProfileId == profileId))
                 r.ExpiresAt = r.CreatedAt.AddDays(days);
@@ -227,8 +225,7 @@ public sealed class PrivacyManager : IDisposable
     {
         StoredDataView view = store.Read(index =>
         {
-            Profile profile = index.Profiles.FirstOrDefault(p => p.Id == profileId)
-                ?? throw new KeyNotFoundException($"Unknown profile {profileId}");
+            Profile profile = LocalDataStore.RequireProfile(index, profileId);
             return new StoredDataView
             {
                 StorageLocation = store.DataDir,

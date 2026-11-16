@@ -1,5 +1,5 @@
-using System.Text;
 using System.Text.Json;
+using MotionSickness.Common;
 
 namespace CalmFilter;
 
@@ -117,21 +117,9 @@ public sealed class MainForm : UserControl
 
     private void RefreshWindows()
     {
-        IntPtr previous = (windows.SelectedItem as WindowItem)?.Handle ?? IntPtr.Zero;
+        IntPtr previous = (windows.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero;
         IntPtr hostHandle = FindForm()?.Handle ?? Handle;
-        var items = new List<WindowItem>();
-        NativeMethods.EnumWindows((handle, _) =>
-        {
-            int length = NativeMethods.GetWindowTextLength(handle);
-            if (handle != hostHandle && NativeMethods.IsWindowVisible(handle) && length > 0)
-            {
-                var text = new StringBuilder(length + 1);
-                NativeMethods.GetWindowText(handle, text, text.Capacity);
-                string title = text.ToString().Trim();
-                if (title.Length > 0) items.Add(new WindowItem(handle, title));
-            }
-            return true;
-        }, IntPtr.Zero);
+        var items = WindowCatalog.EnumerateTitledWindows(excludedHandle: hostHandle);
         windows.Items.Clear();
         windows.Items.AddRange(items.OrderBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToArray());
         windows.SelectedItem = items.FirstOrDefault(x => x.Handle == previous);
@@ -142,7 +130,7 @@ public sealed class MainForm : UserControl
     {
         if (overlay is not null) ToggleOverlay();
         RefreshWindows();
-        windows.SelectedItem = windows.Items.Cast<WindowItem>().FirstOrDefault(item => item.Handle == handle);
+        windows.SelectedItem = windows.Items.Cast<WindowChoice>().FirstOrDefault(item => item.Handle == handle);
         windows.Enabled = false;
         refreshButton.Enabled = false;
         analysisTimer.Start();
@@ -153,7 +141,7 @@ public sealed class MainForm : UserControl
         if (overlay is not null) ToggleOverlay();
         analysisTimer.Stop();
         windows.Items.Clear();
-        windows.Items.Add(new WindowItem(handle, title));
+        windows.Items.Add(new WindowChoice(handle, title));
         windows.SelectedIndex = 0;
         windows.Enabled = false;
         refreshButton.Enabled = false;
@@ -194,7 +182,7 @@ public sealed class MainForm : UserControl
             windows.Enabled = true;
             return;
         }
-        if (windows.SelectedItem is not WindowItem selected || !NativeMethods.IsWindow(selected.Handle))
+        if (windows.SelectedItem is not WindowChoice selected || !NativeMethods.IsWindow(selected.Handle))
         {
             MessageBox.Show(this, "분석할 창을 선택하세요.", "창 선택", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -216,7 +204,7 @@ public sealed class MainForm : UserControl
 
     private async Task AnalyzeSceneAsync()
     {
-        if (analysisBusy || windows.SelectedItem is not WindowItem selected || !NativeMethods.IsWindow(selected.Handle)) return;
+        if (analysisBusy || windows.SelectedItem is not WindowChoice selected || !NativeMethods.IsWindow(selected.Handle)) return;
         analysisBusy = true;
         try
         {

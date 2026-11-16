@@ -1,6 +1,5 @@
 using System.Diagnostics;
-using System.Text;
-using System.Text.Json;
+using MotionSickness.Common;
 using ScreenRecorderLib;
 
 namespace WindowRecorder;
@@ -99,9 +98,9 @@ public sealed class MainForm : UserControl
     {
         base.OnHandleCreated(e);
         if (IntegratedMode) return;
-        bool ok = NativeMethods.RegisterHotKey(Handle, HotkeyStart, NativeMethods.MOD_NOREPEAT, (uint)Keys.F8)
-            & NativeMethods.RegisterHotKey(Handle, HotkeyPause, NativeMethods.MOD_NOREPEAT, (uint)Keys.F9)
-            & NativeMethods.RegisterHotKey(Handle, HotkeyStop, NativeMethods.MOD_NOREPEAT, (uint)Keys.F10);
+        bool ok = NativeMethods.RegisterHotKey(Handle, HotkeyStart, NativeMethods.ModNoRepeat, (uint)Keys.F8)
+            & NativeMethods.RegisterHotKey(Handle, HotkeyPause, NativeMethods.ModNoRepeat, (uint)Keys.F9)
+            & NativeMethods.RegisterHotKey(Handle, HotkeyStop, NativeMethods.ModNoRepeat, (uint)Keys.F10);
         if (!ok)
             BeginInvoke(() => MessageBox.Show(this, "F8, F9 또는 F10을 다른 프로그램이 사용 중입니다. 버튼은 계속 사용할 수 있습니다.", "단축키 등록 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning));
         BeginInvoke(RefreshWindows);
@@ -120,7 +119,7 @@ public sealed class MainForm : UserControl
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == NativeMethods.WM_HOTKEY)
+        if (m.Msg == NativeMethods.WmHotkey)
         {
             switch (m.WParam.ToInt32())
             {
@@ -134,21 +133,9 @@ public sealed class MainForm : UserControl
 
     private void RefreshWindows()
     {
-        IntPtr previous = (windowList.SelectedItem as WindowItem)?.Handle ?? IntPtr.Zero;
+        IntPtr previous = (windowList.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero;
         IntPtr hostHandle = FindForm()?.Handle ?? Handle;
-        var items = new List<WindowItem>();
-        NativeMethods.EnumWindows((handle, _) =>
-        {
-            int length = NativeMethods.GetWindowTextLength(handle);
-            if (handle != hostHandle && NativeMethods.IsWindowVisible(handle) && length > 0)
-            {
-                var text = new StringBuilder(length + 1);
-                NativeMethods.GetWindowText(handle, text, text.Capacity);
-                string title = text.ToString().Trim();
-                if (title.Length > 0) items.Add(new WindowItem(handle, title));
-            }
-            return true;
-        }, IntPtr.Zero);
+        var items = WindowCatalog.EnumerateTitledWindows(excludedHandle: hostHandle);
 
         windowList.BeginUpdate();
         windowList.Items.Clear();
@@ -159,14 +146,14 @@ public sealed class MainForm : UserControl
     }
 
     public IReadOnlyList<(IntPtr Handle, string Title)> GetWindowChoices() =>
-        windowList.Items.Cast<WindowItem>().Select(item => (item.Handle, item.Title)).ToArray();
+        windowList.Items.Cast<WindowChoice>().Select(item => (item.Handle, item.Title)).ToArray();
 
     public void RefreshWindowChoices() => RefreshWindows();
 
     public void UseSharedWindow(IntPtr handle, string title)
     {
         windowList.Items.Clear();
-        windowList.Items.Add(new WindowItem(handle, title));
+        windowList.Items.Add(new WindowChoice(handle, title));
         windowList.SelectedIndex = 0;
         windowList.Enabled = false;
         refreshButton.Enabled = false;
@@ -181,7 +168,7 @@ public sealed class MainForm : UserControl
     private void StartRecording()
     {
         if (recorder is not null || stopping) return;
-        if (windowList.SelectedItem is not WindowItem selected || !NativeMethods.IsWindow(selected.Handle))
+        if (windowList.SelectedItem is not WindowChoice selected || !NativeMethods.IsWindow(selected.Handle))
         {
             MessageBox.Show(this, "녹화할 창을 선택해 주세요. 창이 닫혔다면 목록을 새로고침하세요.", "창 선택", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -285,12 +272,12 @@ public sealed class MainForm : UserControl
             IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = pendingMouseSpeeds;
             if (inputEvents is { Count: > 0 })
             {
-                try { File.WriteAllText(e.FilePath + ".inputs.json", JsonSerializer.Serialize(inputEvents)); }
+                try { RecordingSidecars.WriteInputEvents(e.FilePath, inputEvents); }
                 catch { /* 분석은 메모리에 있는 시각 정보로 계속 진행 */ }
             }
             if (mouseSpeeds is { Count: > 0 })
             {
-                try { File.WriteAllText(e.FilePath + ".mouse-speed.json", JsonSerializer.Serialize(mouseSpeeds, new JsonSerializerOptions { IncludeFields = true })); }
+                try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds); }
                 catch { /* Analysis can continue without mouse speed data. */ }
             }
             CleanupRecorder();
@@ -391,17 +378,17 @@ public sealed class MainForm : UserControl
 
     private static IReadOnlyList<double>? LoadInputEvents(string videoPath)
     {
-        string sidecar = videoPath + ".inputs.json";
+        string sidecar = RecordingSidecars.InputEventsPath(videoPath);
         if (!File.Exists(sidecar)) return null;
-        try { return JsonSerializer.Deserialize<double[]>(File.ReadAllText(sidecar)); }
+        try { return RecordingSidecars.ReadInputEvents(sidecar); }
         catch { return null; }
     }
 
     private static IReadOnlyList<(double Time, double Speed)>? LoadMouseSpeeds(string videoPath)
     {
-        string sidecar = videoPath + ".mouse-speed.json";
+        string sidecar = RecordingSidecars.MouseSpeedPath(videoPath);
         if (!File.Exists(sidecar)) return null;
-        try { return JsonSerializer.Deserialize<(double Time, double Speed)[]>(File.ReadAllText(sidecar), new JsonSerializerOptions { IncludeFields = true }); }
+        try { return RecordingSidecars.ReadMouseSpeeds(sidecar); }
         catch { return null; }
     }
 

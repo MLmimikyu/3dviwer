@@ -1,4 +1,4 @@
-using System.Text;
+using MotionSickness.Common;
 
 namespace MouseSmootherWindows;
 
@@ -163,33 +163,13 @@ public sealed class MainForm : UserControl
         try
         {
             targetWindows.Items.Clear();
-            NativeMethods.EnumWindows((window, _) =>
-            {
-                if (!NativeMethods.IsWindowVisible(window)) return true;
-                NativeMethods.GetWindowThreadProcessId(window, out uint processId);
-                if (processId == (uint)Environment.ProcessId) return true;
+            var items = WindowCatalog.EnumerateTitledWindows(excludeCurrentProcess: true);
+            targetWindows.Items.AddRange(items);
 
-                int length = NativeMethods.GetWindowTextLength(window);
-                if (length <= 0) return true;
-                var title = new StringBuilder(length + 1);
-                NativeMethods.GetWindowText(window, title, title.Capacity);
-                string text = title.ToString().Trim();
-                if (text.Length > 0) targetWindows.Items.Add(new WindowChoice(window, text));
-                return true;
-            }, IntPtr.Zero);
-
-            int selectedIndex = -1;
-            for (int i = 0; i < targetWindows.Items.Count; i++)
-            {
-                if (targetWindows.Items[i] is WindowChoice choice && choice.Handle == previous)
-                {
-                    selectedIndex = i;
-                    break;
-                }
-            }
+            int selectedIndex = Array.FindIndex(items, choice => choice.Handle == previous);
             targetWindows.SelectedIndex = selectedIndex >= 0
                 ? selectedIndex
-                : (targetWindows.Items.Count > 0 ? 0 : -1);
+                : (items.Length > 0 ? 0 : -1);
         }
         finally
         {
@@ -262,11 +242,6 @@ public sealed class MainForm : UserControl
             ? $"보정 중 - {selected.Title} · 최대 {speed.Value:0} counts/s"
             : $"대기 중 - {selected.Title} 창 안에서만 보정합니다.";
         status.ForeColor = isTargetForeground ? Color.DarkGreen : Color.DarkOrange;
-    }
-
-    private sealed record WindowChoice(IntPtr Handle, string Title)
-    {
-        public override string ToString() => Title;
     }
 
     public void SetMaximumSpeed(int value)

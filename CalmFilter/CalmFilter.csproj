@@ -13,6 +13,8 @@
     <RootNamespace>CalmFilter</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\WindowCatalog.cs" Link="Shared\WindowCatalog.cs" />
+    <Compile Include="..\Shared\WindowChoice.cs" Link="Shared\WindowChoice.cs" />
     <Compile Include="..\Shared\BrightnessMetrics.cs" Link="Shared\BrightnessMetrics.cs" />
   </ItemGroup>
 </Project>

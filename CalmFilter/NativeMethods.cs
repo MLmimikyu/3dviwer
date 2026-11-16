@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace CalmFilter;
 
@@ -9,13 +8,11 @@ internal static class NativeMethods
     internal const uint ModNoRepeat = 0x4000;
     internal const int WhMouseLl = 14;
     internal const int WmMouseMove = 0x0200;
-    internal const int GwlExStyle = -20;
     internal const long WsExTransparent = 0x20;
     internal const long WsExLayered = 0x80000;
     internal const long WsExNoActivate = 0x08000000;
     internal const long WsExToolWindow = 0x80;
 
-    internal delegate bool EnumWindowsProc(IntPtr handle, IntPtr parameter);
     internal delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -39,20 +36,6 @@ internal static class NativeMethods
         public int Right;
         public int Bottom;
     }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool IsWindowVisible(IntPtr handle);
-
-    [DllImport("user32.dll")]
-    internal static extern int GetWindowTextLength(IntPtr handle);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    internal static extern int GetWindowText(IntPtr handle, StringBuilder text, int count);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

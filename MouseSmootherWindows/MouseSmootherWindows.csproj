@@ -12,4 +12,8 @@
     <AssemblyName>MouseSmootherWindows</AssemblyName>
     <RootNamespace>MouseSmootherWindows</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\WindowCatalog.cs" Link="Shared\WindowCatalog.cs" />
+    <Compile Include="..\Shared\WindowChoice.cs" Link="Shared\WindowChoice.cs" />
+  </ItemGroup>
 </Project>

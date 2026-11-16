@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
-using System.Text.Json;
 
 namespace WindowRecorder;
 
@@ -90,14 +89,14 @@ internal sealed class AnalysisForm : Form
                 OverwritePrompt = true
             };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            var sidecar = analysis.FilePath + ".mouse-speed.json";
+            var sidecar = RecordingSidecars.MouseSpeedPath(analysis.FilePath);
             if (!File.Exists(sidecar))
             {
                 MessageBox.Show(this, "이 영상 옆에서 마우스 속도 기록 파일을 찾지 못했습니다.", "속도 기록 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             IReadOnlyList<(double Time, double Speed)>? speeds;
-            try { speeds = JsonSerializer.Deserialize<(double Time, double Speed)[]>(File.ReadAllText(sidecar), new JsonSerializerOptions { IncludeFields = true }); }
+            try { speeds = RecordingSidecars.ReadMouseSpeeds(sidecar); }
             catch (Exception ex)
             {
                 MessageBox.Show(this, $"마우스 속도 기록을 읽지 못했습니다.\n\n{ex.Message}", "기록 읽기 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);

@@ -44,7 +44,7 @@ public sealed class FovModule : IControlCenterModule, IControlCenterCorrectionMo
 }
 ```
 
-`IControlCenterCorrectionModule`은 선택 사항입니다. 구현하면 상단의 전체 ON/OFF 버튼에서 `SetEnabled`가 호출됩니다. 구현하지 않으면 모듈 자체 UI에서 기능을 제어하면 됩니다. `CreateView`에는 현재 선택된 창의 HWND가 전달되며, 대상 창이 바뀌면 새 컨텍스트로 화면을 다시 만듭니다.
+`IControlCenterCorrectionModule`은 선택 사항입니다. 화면 보정과 마우스 보정도 이 규약을 사용합니다. 외부 모듈에서 구현하면 상단의 전체 ON/OFF 버튼이 `SetEnabled`를 호출하고, `IsEnabled`를 읽어 버튼 상태를 갱신합니다. 구현하지 않으면 모듈 자체 UI에서 기능을 제어하면 됩니다. `CreateView`에는 현재 선택된 창의 HWND가 전달되며, 대상 창이 바뀌면 새 컨텍스트로 화면을 다시 만듭니다.
 
 모듈을 찾지 못했거나 화면 생성에 실패하면 슬롯에 미완성 또는 연결 오류가 표시됩니다.
 
