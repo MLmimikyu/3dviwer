@@ -124,6 +124,7 @@ public sealed partial class MainForm : Form
         colorCorrection = new(() => calm.IsFilterEnabled, calm.SetFilterEnabled);
         mouseCorrection = new(() => mouse.IsActive, mouse.SetCorrectionActive);
         BindEvents();
+        InitializeDeveloperTools();
     }
 
     private void BindEvents()
