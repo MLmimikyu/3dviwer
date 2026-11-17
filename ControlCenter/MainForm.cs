@@ -244,8 +244,18 @@ public sealed partial class MainForm : Form
         recorder.RefreshWindowChoices();
         var choices = recorder.GetWindowChoices();
         fillingTargets = true;
-        WindowChoiceList.Replace(targetPicker, choices.Select(choice => new WindowChoice(choice.Handle, choice.Title)), previous, selectFirstWhenMissing: false);
-        fillingTargets = false;
+        try
+        {
+            WindowChoiceList.Replace(
+                targetPicker,
+                choices.Select(choice => new WindowChoice(choice.Handle, choice.Title)),
+                previous,
+                selectFirstWhenMissing: true);
+        }
+        finally
+        {
+            fillingTargets = false;
+        }
         OnTargetSelected();
     }
 
