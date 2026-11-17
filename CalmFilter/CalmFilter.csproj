@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\WindowCatalog.cs" Link="Shared\WindowCatalog.cs" />
     <Compile Include="..\Shared\WindowChoice.cs" Link="Shared\WindowChoice.cs" />
+    <Compile Include="..\Shared\WindowChoiceList.cs" Link="Shared\WindowChoiceList.cs" />
     <Compile Include="..\Shared\BrightnessMetrics.cs" Link="Shared\BrightnessMetrics.cs" />
   </ItemGroup>
 </Project>

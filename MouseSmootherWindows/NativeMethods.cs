@@ -4,6 +4,15 @@ namespace MouseSmootherWindows;
 
 internal static class NativeMethods
 {
+    internal static void BeginHighResolutionTimer() => timeBeginPeriod(1);
+    internal static void EndHighResolutionTimer() => timeEndPeriod(1);
+
+    [DllImport("winmm.dll")]
+    private static extern uint timeBeginPeriod(uint period);
+
+    [DllImport("winmm.dll")]
+    private static extern uint timeEndPeriod(uint period);
+
     internal const int WmInput = 0x00FF;
     internal const int WmHotkey = 0x0312;
     internal const uint ModNoRepeat = 0x4000;

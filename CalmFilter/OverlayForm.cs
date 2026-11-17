@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Diagnostics;
 
 namespace CalmFilter;
 
@@ -6,8 +7,16 @@ internal sealed class OverlayForm : Form
 {
     private readonly IntPtr targetWindow;
     private readonly System.Windows.Forms.Timer followTimer = new() { Interval = 50 };
+    private readonly System.Windows.Forms.Timer transitionTimer = new() { Interval = 16 };
+    private readonly Stopwatch transitionClock = Stopwatch.StartNew();
     private double currentOpacity = 0.02;
+    private double targetOpacity = 0.02;
     private Color currentColor = Color.FromArgb(244, 224, 190);
+    private Color targetColor = Color.FromArgb(244, 224, 190);
+    private double currentRed = 244;
+    private double currentGreen = 224;
+    private double currentBlue = 190;
+    private double lastTransitionTime;
 
     public bool ShowReferencePoint { get; set; } = true;
     public int ReferenceSize { get; set; } = 10;
@@ -23,7 +32,9 @@ internal sealed class OverlayForm : Form
         Opacity = currentOpacity;
         DoubleBuffered = true;
         followTimer.Tick += (_, _) => FollowTarget();
+        transitionTimer.Tick += (_, _) => AnimateFilter();
         followTimer.Start();
+        transitionTimer.Start();
     }
 
     protected override CreateParams CreateParams
@@ -41,11 +52,25 @@ internal sealed class OverlayForm : Form
 
     public void SetFilter(Color color, double opacity)
     {
-        double targetOpacity = Math.Clamp(opacity, 0.02, 0.28);
-        currentOpacity += (targetOpacity - currentOpacity) * 0.16;
-        currentColor = Blend(currentColor, color, 0.12);
-        if (Math.Abs(Opacity - currentOpacity) >= 0.004) Opacity = currentOpacity;
-        if (ColorDistance(BackColor, currentColor) >= 4) BackColor = currentColor;
+        targetColor = color;
+        targetOpacity = Math.Clamp(opacity, 0.02, 0.28);
+    }
+
+    private void AnimateFilter()
+    {
+        double now = transitionClock.Elapsed.TotalSeconds;
+        double elapsed = Math.Clamp(now - lastTransitionTime, 0, 0.1);
+        lastTransitionTime = now;
+        if (elapsed <= 0) return;
+        double colorResponse = 1 - Math.Exp(-elapsed / 1.4);
+        double opacityResponse = 1 - Math.Exp(-elapsed / 1.0);
+        currentRed += (targetColor.R - currentRed) * colorResponse;
+        currentGreen += (targetColor.G - currentGreen) * colorResponse;
+        currentBlue += (targetColor.B - currentBlue) * colorResponse;
+        currentOpacity += (targetOpacity - currentOpacity) * opacityResponse;
+        Color nextColor = Color.FromArgb((int)Math.Round(currentRed), (int)Math.Round(currentGreen), (int)Math.Round(currentBlue));
+        if (nextColor != currentColor) { currentColor = nextColor; BackColor = currentColor; }
+        if (Math.Abs(Opacity - currentOpacity) >= 0.0005) Opacity = currentOpacity;
         Invalidate();
     }
 
@@ -75,17 +100,14 @@ internal sealed class OverlayForm : Form
         e.Graphics.DrawEllipse(pen, centerX - ReferenceSize, centerY - ReferenceSize, ReferenceSize * 2, ReferenceSize * 2);
     }
 
-    private static Color Blend(Color from, Color to, double amount) => Color.FromArgb(
-        (int)(from.R + (to.R - from.R) * amount),
-        (int)(from.G + (to.G - from.G) * amount),
-        (int)(from.B + (to.B - from.B) * amount));
-
-    private static int ColorDistance(Color first, Color second) =>
-        Math.Abs(first.R - second.R) + Math.Abs(first.G - second.G) + Math.Abs(first.B - second.B);
-
     protected override void Dispose(bool disposing)
     {
-        if (disposing) followTimer.Dispose();
+        if (disposing)
+        {
+            followTimer.Dispose();
+            transitionTimer.Dispose();
+            transitionClock.Stop();
+        }
         base.Dispose(disposing);
     }
 }

@@ -159,22 +159,8 @@ public sealed class MainForm : UserControl
     private void RefreshWindows()
     {
         IntPtr previous = (targetWindows.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero;
-        targetWindows.BeginUpdate();
-        try
-        {
-            targetWindows.Items.Clear();
-            var items = WindowCatalog.EnumerateTitledWindows(excludeCurrentProcess: true);
-            targetWindows.Items.AddRange(items);
-
-            int selectedIndex = Array.FindIndex(items, choice => choice.Handle == previous);
-            targetWindows.SelectedIndex = selectedIndex >= 0
-                ? selectedIndex
-                : (items.Length > 0 ? 0 : -1);
-        }
-        finally
-        {
-            targetWindows.EndUpdate();
-        }
+        var items = WindowCatalog.EnumerateTitledWindows(excludeCurrentProcess: true);
+        WindowChoiceList.Replace(targetWindows, items, previous);
 
         UpdateTargetWindow();
     }

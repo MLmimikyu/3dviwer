@@ -6,7 +6,10 @@ namespace MouseSmootherWindows;
 internal sealed class MouseSmootherEngine : IDisposable
 {
     private const ulong SyntheticTag = 0x534D4F4F;
-    private const double MaxCatchUpSeconds = 0.05;
+    private const int OutputFrequency = 240;
+    private const double OutputIntervalSeconds = 1.0 / OutputFrequency;
+    private const double MaxCatchUpSeconds = 1.0 / 60.0;
+    private const double MaxBudgetSeconds = 1.0 / 120.0;
     private const double RightDiagnosticSpeed = 500;
 
     private readonly object sync = new();
@@ -75,7 +78,13 @@ internal sealed class MouseSmootherEngine : IDisposable
     {
         rawInputListener = new RawMouseInputListener(OnRelativeMouseMove);
         lastBudgetTime = clock.Elapsed.TotalSeconds;
-        outputThread = new Thread(OutputLoop) { IsBackground = true, Name = "Mouse smoother output" };
+        NativeMethods.BeginHighResolutionTimer();
+        outputThread = new Thread(OutputLoop)
+        {
+            IsBackground = true,
+            Name = "Mouse smoother output",
+            Priority = ThreadPriority.AboveNormal
+        };
         outputThread.Start();
     }
 
@@ -175,8 +184,8 @@ internal sealed class MouseSmootherEngine : IDisposable
 
     private void OutputLoop()
     {
-        const double intervalSeconds = 1.0 / 120.0;
         double previousTime = clock.Elapsed.TotalSeconds;
+        double nextTick = previousTime;
 
         while (!cancellation.IsCancellationRequested)
         {
@@ -263,7 +272,21 @@ internal sealed class MouseSmootherEngine : IDisposable
                     outputFailed = true;
                 }
             }
-            Thread.Sleep(TimeSpan.FromSeconds(intervalSeconds));
+            nextTick += OutputIntervalSeconds;
+            if (clock.Elapsed.TotalSeconds - nextTick > MaxCatchUpSeconds)
+                nextTick = clock.Elapsed.TotalSeconds + OutputIntervalSeconds;
+            WaitForNextTick(nextTick);
+        }
+    }
+
+    private void WaitForNextTick(double targetTime)
+    {
+        while (!cancellation.IsCancellationRequested)
+        {
+            double remaining = targetTime - clock.Elapsed.TotalSeconds;
+            if (remaining <= 0) return;
+            if (remaining > 0.002) Thread.Sleep(1);
+            else Thread.SpinWait(32);
         }
     }
 
@@ -271,7 +294,7 @@ internal sealed class MouseSmootherEngine : IDisposable
     {
         double elapsed = Math.Clamp(now - lastBudgetTime, 0, MaxCatchUpSeconds);
         lastBudgetTime = now;
-        speedBudget = Math.Min(maxSpeed * MaxCatchUpSeconds, speedBudget + maxSpeed * elapsed);
+        speedBudget = Math.Min(maxSpeed * MaxBudgetSeconds, speedBudget + maxSpeed * elapsed);
     }
 
     private bool IsTargetForeground() =>
@@ -314,6 +337,7 @@ internal sealed class MouseSmootherEngine : IDisposable
         cancellation.Cancel();
         rawInputListener.Dispose();
         outputThread.Join(500);
+        NativeMethods.EndHighResolutionTimer();
         cancellation.Dispose();
     }
 }

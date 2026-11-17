@@ -120,10 +120,7 @@ public sealed class MainForm : UserControl
         IntPtr previous = (windows.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero;
         IntPtr hostHandle = FindForm()?.Handle ?? Handle;
         var items = WindowCatalog.EnumerateTitledWindows(excludedHandle: hostHandle);
-        windows.Items.Clear();
-        windows.Items.AddRange(items.OrderBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToArray());
-        windows.SelectedItem = items.FirstOrDefault(x => x.Handle == previous);
-        if (windows.SelectedIndex < 0 && windows.Items.Count > 0) windows.SelectedIndex = 0;
+        WindowChoiceList.Replace(windows, items, previous);
     }
 
     public void UseSharedWindow(IntPtr handle)
@@ -140,9 +137,7 @@ public sealed class MainForm : UserControl
     {
         if (overlay is not null) ToggleOverlay();
         analysisTimer.Stop();
-        windows.Items.Clear();
-        windows.Items.Add(new WindowChoice(handle, title));
-        windows.SelectedIndex = 0;
+        WindowChoiceList.ReplaceWithSingle(windows, handle, title);
         windows.Enabled = false;
         refreshButton.Enabled = false;
         analysisTimer.Start();

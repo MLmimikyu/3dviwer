@@ -17,6 +17,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\WindowCatalog.cs" Link="Shared\WindowCatalog.cs" />
     <Compile Include="..\Shared\WindowChoice.cs" Link="Shared\WindowChoice.cs" />
+    <Compile Include="..\Shared\WindowChoiceList.cs" Link="Shared\WindowChoiceList.cs" />
     <PackageReference Include="OpenCvSharp4.Windows" Version="4.13.0.20260627" />
     <PackageReference Include="ScreenRecorderLib" Version="7.0.1" />
     <Compile Include="..\Shared\BrightnessMetrics.cs" Link="Shared\BrightnessMetrics.cs" />

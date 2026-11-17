@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Shared\WindowChoice.cs" Link="Shared\WindowChoice.cs" />
+    <Compile Include="..\Shared\WindowChoiceList.cs" Link="Shared\WindowChoiceList.cs" />
     <ProjectReference Include="..\WindowRecorder\WindowRecorder.csproj" />
     <ProjectReference Include="..\CalmFilter\CalmFilter.csproj" />
     <ProjectReference Include="..\MouseSmootherWindows\MouseSmootherWindows.csproj" />

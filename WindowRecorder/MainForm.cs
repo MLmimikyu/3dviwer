@@ -136,13 +136,7 @@ public sealed class MainForm : UserControl
         IntPtr previous = (windowList.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero;
         IntPtr hostHandle = FindForm()?.Handle ?? Handle;
         var items = WindowCatalog.EnumerateTitledWindows(excludedHandle: hostHandle);
-
-        windowList.BeginUpdate();
-        windowList.Items.Clear();
-        windowList.Items.AddRange(items.OrderBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToArray());
-        windowList.SelectedItem = items.FirstOrDefault(x => x.Handle == previous);
-        if (windowList.SelectedIndex < 0 && windowList.Items.Count > 0) windowList.SelectedIndex = 0;
-        windowList.EndUpdate();
+        WindowChoiceList.Replace(windowList, items, previous);
     }
 
     public IReadOnlyList<(IntPtr Handle, string Title)> GetWindowChoices() =>
@@ -152,9 +146,7 @@ public sealed class MainForm : UserControl
 
     public void UseSharedWindow(IntPtr handle, string title)
     {
-        windowList.Items.Clear();
-        windowList.Items.Add(new WindowChoice(handle, title));
-        windowList.SelectedIndex = 0;
+        WindowChoiceList.ReplaceWithSingle(windowList, handle, title);
         windowList.Enabled = false;
         refreshButton.Enabled = false;
     }

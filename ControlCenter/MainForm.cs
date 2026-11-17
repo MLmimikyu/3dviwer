@@ -243,11 +243,7 @@ public sealed partial class MainForm : Form
         recorder.RefreshWindowChoices();
         var choices = recorder.GetWindowChoices();
         fillingTargets = true;
-        targetPicker.BeginUpdate();
-        targetPicker.Items.Clear();
-        targetPicker.Items.AddRange(choices.Select(choice => new WindowChoice(choice.Handle, choice.Title)).ToArray());
-        targetPicker.SelectedItem = targetPicker.Items.Cast<WindowChoice>().FirstOrDefault(choice => choice.Handle == previous);
-        targetPicker.EndUpdate();
+        WindowChoiceList.Replace(targetPicker, choices.Select(choice => new WindowChoice(choice.Handle, choice.Title)), previous, selectFirstWhenMissing: false);
         fillingTargets = false;
         OnTargetSelected();
     }
