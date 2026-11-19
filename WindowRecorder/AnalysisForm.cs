@@ -155,14 +155,13 @@ internal sealed class AnalysisForm : Form
         heading.Controls.Add(headingText, 0, 0);
         heading.Controls.Add(stateBadge, 1, 0);
 
-        var metrics = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent, ColumnCount = 5, RowCount = 1, Margin = Padding.Empty };
-        for (int i = 0; i < metrics.ColumnCount; i++) metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
+        var metrics = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty };
+        for (int i = 0; i < metrics.ColumnCount; i++) metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
         metrics.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         metrics.Controls.Add(Metric("평균 위험도", $"{analysis.AverageRisk:0} / 100", RiskColor(analysis.AverageRisk)), 0, 0);
         metrics.Controls.Add(Metric("최고 위험도", $"{analysis.PeakRisk:0} / 100", RiskColor(analysis.PeakRisk)), 1, 0);
         metrics.Controls.Add(Metric("평균 입력 지연", analysis.EstimatedInputLag.HasValue ? $"{analysis.EstimatedInputLag:0} ms" : "자료 없음", AnalysisTheme.Text), 2, 0);
         metrics.Controls.Add(Metric("최대 화면 랙", analysis.PeakScreenLag.HasValue ? $"{analysis.PeakScreenLag:0} ms" : "감지 안 됨", AnalysisTheme.Text), 3, 0);
-        metrics.Controls.Add(Metric("수평 FOV 판별", FormatFov(analysis), AnalysisTheme.Text), 4, 0);
 
         string statsDescription = "Rec. 601 luma. 프레임 중앙 90%를 96px 너비로 축소해 계산하고, 가장 어두운/밝은 픽셀 각 5%를 제외한 평균입니다.";
         var stats = new Label
@@ -186,20 +185,6 @@ internal sealed class AnalysisForm : Form
         layout.Controls.Add(stats, 0, 2);
         card.Controls.Add(layout);
         return card;
-    }
-
-    private static string FormatFov(VideoAnalysis analysis)
-    {
-        string? classification = analysis.FovClassification?.ToLowerInvariant() switch
-        {
-            "narrow" => "좁음",
-            "medium" => "보통",
-            "wide" => "넓음",
-            _ => analysis.FovClassification
-        };
-        if (analysis.FovDegrees is double degrees)
-            return string.IsNullOrWhiteSpace(classification) ? $"{degrees:0}°" : $"{degrees:0}° · {classification}";
-        return string.IsNullOrWhiteSpace(classification) ? "미판별" : classification;
     }
 
     private Control BuildTimelineCard(VideoAnalysis analysis)
@@ -334,10 +319,6 @@ internal sealed class AnalysisForm : Form
         openButton.Enabled = IsVideoPath(analysis.FilePath);
         openButton.Click += (_, _) => OpenVideo(this, analysis.FilePath);
 
-        var looksButton = ActionButton($"둘러보기 구간 ({analysis.LookSegments.Count})", primary: false);
-        looksButton.Enabled = analysis.LookSegments.Count > 0;
-        looksButton.Click += (_, _) => ShowLookSegments(analysis.LookSegments, analysis.LookClipExportError);
-
         var exportButton = ActionButton("마우스 속도 그래프 영상 만들기", primary: true);
         exportButton.Enabled = analysis.MouseSpeedSampleCount > 0;
         exportButton.Click += async (_, _) =>
@@ -417,69 +398,9 @@ internal sealed class AnalysisForm : Form
             Margin = Padding.Empty
         };
         buttons.Controls.Add(openButton);
-        buttons.Controls.Add(looksButton);
         buttons.Controls.Add(exportButton);
         actionLayout.Controls.Add(buttons, 1, 0);
         return actionLayout;
-    }
-
-    private void ShowLookSegments(IReadOnlyList<LookSegment> segments, string? clipExportError)
-    {
-        using var dialog = new Form
-        {
-            Text = "좌우 둘러보기 구간",
-            ClientSize = new Size(540, 310),
-            StartPosition = FormStartPosition.CenterParent,
-            BackColor = AnalysisTheme.Surface,
-            ForeColor = AnalysisTheme.Text,
-            Font = Font,
-            Padding = new Padding(12),
-            MinimizeBox = false,
-            MaximizeBox = false,
-            ShowInTaskbar = false
-        };
-        var list = new ListBox { Dock = DockStyle.Fill, BackColor = AnalysisTheme.Inset, ForeColor = AnalysisTheme.Text };
-        foreach (LookSegment segment in segments)
-        {
-            string direction = segment.Direction switch
-            {
-                "left" => "왼쪽",
-                "right" => "오른쪽",
-                "left-right" => "좌우",
-                _ => segment.Direction
-            };
-            string clipStatus = segment.ClipPath is null ? "   ·   클립 없음" : "";
-            list.Items.Add($"{FormatPreciseTime(segment.StartSeconds)} ~ {FormatPreciseTime(segment.EndSeconds)}   ·   {direction}{clipStatus}");
-        }
-
-        var playButton = ActionButton("클립 열기", primary: true);
-        void PlayClip()
-        {
-            if (list.SelectedIndex >= 0 && segments[list.SelectedIndex].ClipPath is string path)
-                OpenVideo(dialog, path);
-        }
-        playButton.Click += (_, _) => PlayClip();
-        list.DoubleClick += (_, _) => PlayClip();
-        list.SelectedIndexChanged += (_, _) => playButton.Enabled = list.SelectedIndex >= 0 && IsVideoPath(segments[list.SelectedIndex].ClipPath);
-        list.SelectedIndex = 0;
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
-        actions.Controls.Add(playButton);
-        dialog.AcceptButton = playButton;
-        dialog.Controls.Add(list);
-        dialog.Controls.Add(actions);
-        if (!string.IsNullOrWhiteSpace(clipExportError))
-        {
-            var errorLabel = new Label
-            {
-                Text = "일부 클립을 저장하지 못했습니다.",
-                ForeColor = AnalysisTheme.Warning,
-                Dock = DockStyle.Top,
-                Height = 25
-            };
-            analysisToolTip.SetToolTip(errorLabel, clipExportError);
-            dialog.Controls.Add(errorLabel);
-        }
-        dialog.ShowDialog(this);
     }
 
     private static bool IsVideoPath(string? path) => path is not null && Path.IsPathFullyQualified(path) &&

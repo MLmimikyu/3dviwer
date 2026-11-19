@@ -1,5 +1,3 @@
-using ControlCenter.Modules;
-using MotionSickness.Common;
 using WindowRecorder;
 
 namespace ControlCenter;
@@ -27,9 +25,6 @@ public sealed partial class MainForm
         ScrollBars = ScrollBars.Vertical, MaxLength = 8192, BackColor = MainPanelSurface, ForeColor = TextMain,
         AccessibleName = "보정 설정 HEX"
     };
-    private Label? fovValueLabel;
-    private double? fovDegrees;
-    private string? fovClassification;
     private bool applyingCorrectionSettings;
 
     private void BuildAutoFitPage()
@@ -97,7 +92,6 @@ public sealed partial class MainForm
             var details = new List<string>();
             if (analysis.Samples.Count == 0) details.Add("밝기·색상 샘플 없음");
             if (analysis.MouseSpeedSampleCount == 0 || analysis.AverageMouseSpeed <= 0) details.Add("마우스 속도 샘플 없음");
-            if (analysis.FovDegrees is null && string.IsNullOrWhiteSpace(analysis.FovClassification)) details.Add("FOV 판별값 없음");
             autoFitStatus.Text = details.Count == 0 ? "분석 결과를 적용했습니다." : $"분석 결과 적용 · {string.Join(" / ", details)}";
         }
         catch (Exception exception)
@@ -116,18 +110,11 @@ public sealed partial class MainForm
         ShowReferencePoint = referencePoint.Checked,
         MouseMaximumSpeed = mouseSpeedSlider.Value,
         MouseSensitivity = mouseSensitivitySlider.Value,
-        MouseSmoothing = mouseSmoothing.Value,
-        FovDegrees = fovDegrees,
-        FovClassification = fovClassification
+        MouseSmoothing = mouseSmoothing.Value
     };
 
     private void ApplyCorrectionSettings(CorrectionSettings settings)
     {
-        if ((settings.FovDegrees != fovDegrees || settings.FovClassification != fovClassification) &&
-            targetPicker.SelectedItem is WindowChoice target && modules.TryGetValue("fov", out var module) &&
-            module is IControlCenterFovSettings fov)
-            fov.ApplyFovSettings(target.Handle, settings.FovDegrees, settings.FovClassification);
-
         applyingCorrectionSettings = true;
         try
         {
@@ -139,8 +126,6 @@ public sealed partial class MainForm
             mouseSpeedSlider.Value = settings.MouseMaximumSpeed;
             mouseSensitivitySlider.Value = settings.MouseSensitivity;
             mouseSmoothing.Value = settings.MouseSmoothing;
-            fovDegrees = settings.FovDegrees;
-            fovClassification = settings.FovClassification;
         }
         finally
         {
@@ -148,7 +133,6 @@ public sealed partial class MainForm
         }
         ApplyColorSettings();
         ApplyMouseSettings();
-        if (fovValueLabel is not null) fovValueLabel.Text = $"분석 FOV  {FormatFov()}";
         RefreshAutoFitSummary();
     }
 
@@ -161,23 +145,9 @@ public sealed partial class MainForm
 
     private void RefreshAutoFitSummary()
     {
-        autoFitSummary.Text = $"FOV  {FormatFov()}\n" +
-            $"밝기  임곗값 {darkThreshold.Value:0} · 필터 감도 {brightnessStrength.Value}%\n" +
+        autoFitSummary.Text = $"밝기  임곗값 {darkThreshold.Value:0} · 필터 감도 {brightnessStrength.Value}%\n" +
             $"색상  {CalmFilter.ColorFilterModes.Names[colorModeIndex]}\n" +
             $"마우스  절대 감도 {mouseSensitivitySlider.Value}% · 최대 {mouseSpeedSlider.Value:N0} counts/s";
-    }
-
-    private string FormatFov()
-    {
-        string? label = fovClassification?.ToLowerInvariant() switch
-        {
-            "narrow" => "좁음",
-            "medium" => "보통",
-            "wide" => "넓음",
-            _ => fovClassification
-        };
-        if (string.IsNullOrWhiteSpace(label)) return fovDegrees is double degrees ? $"{degrees:0.#}°" : "미설정";
-        return fovDegrees is double angle ? $"{label} · {angle:0.#}°" : label;
     }
 
     private void SaveCurrentSettings() => RunSettingsAction("현재 보정 설정 저장", () =>

@@ -30,8 +30,6 @@ internal sealed record CorrectionSettings
     public required int MouseMaximumSpeed { get; init; }
     public required int MouseSensitivity { get; init; }
     public required int MouseSmoothing { get; init; }
-    public double? FovDegrees { get; init; }
-    public string? FovClassification { get; init; }
 
     internal CorrectionSettings FitTo(VideoAnalysis analysis)
     {
@@ -58,14 +56,6 @@ internal sealed record CorrectionSettings
             };
         }
 
-        if (analysis.FovDegrees.HasValue || !string.IsNullOrWhiteSpace(analysis.FovClassification))
-        {
-            fitted = fitted with
-            {
-                FovDegrees = analysis.FovDegrees,
-                FovClassification = analysis.FovClassification?.Trim()
-            };
-        }
         return fitted.Validate();
     }
 
@@ -107,8 +97,7 @@ internal sealed record CorrectionSettings
         if (BrightnessStrength is < 0 or > 100 || DarkThreshold is < MinBrightness or > MaxBrightness ||
             ColorModeIndex < 0 || ColorModeIndex >= ColorFilterModes.Names.Count ||
             MouseMaximumSpeed is < MinMouseSpeed or > MaxMouseSpeed ||
-            MouseSensitivity is < MinMouseSensitivity or > MaxMouseSensitivity || MouseSmoothing is < 0 or > 100 ||
-            (FovDegrees is double degrees && (!double.IsFinite(degrees) || degrees <= 0 || degrees >= 180)))
+            MouseSensitivity is < MinMouseSensitivity or > MaxMouseSensitivity || MouseSmoothing is < 0 or > 100)
             throw new InvalidDataException("범위를 벗어난 보정 설정이 있습니다.");
         return this;
     }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using MotionSickness.Common;
 using ScreenRecorderLib;
 
@@ -19,12 +20,13 @@ public sealed class MainForm : UserControl
     private readonly Button analyzeButton = new() { Text = "기존 MP4 분석", AutoSize = true };
     private readonly Label statusLabel = new() { Text = "대기 중", AutoSize = true };
     private readonly Label fileLabel = new() { Text = "저장 위치: 녹화 시작 시 선택", AutoEllipsis = true, AutoSize = false };
+    private readonly VideoAnalysisCache analysisCache = new(VideoAnalysisCache.DefaultDirectory);
 
     private Recorder? recorder;
     private InputEventMonitor? inputMonitor;
     private IReadOnlyList<double>? pendingInputEvents;
     private IReadOnlyList<(double Time, double Speed)>? pendingMouseSpeeds;
-    private RecordingLookInput? pendingLookInput;
+    private RecordingMouseInput? pendingMouseInput;
     private bool paused;
     private bool stopping;
     private bool analyzing;
@@ -216,7 +218,7 @@ public sealed class MainForm : UserControl
         recorder.OnRecordingFailed += Recorder_OnRecordingFailed;
         pendingInputEvents = null;
         pendingMouseSpeeds = null;
-        pendingLookInput = null;
+        pendingMouseInput = null;
         try
         {
             inputMonitor = new InputEventMonitor(selected.Handle, externalRawInput: IntegratedMode);
@@ -272,17 +274,19 @@ public sealed class MainForm : UserControl
             StopInputMonitoring();
             IReadOnlyList<double>? inputEvents = pendingInputEvents;
             IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = pendingMouseSpeeds;
-            RecordingLookInput? lookInput = pendingLookInput;
+            RecordingMouseInput? mouseInput = pendingMouseInput;
+            bool sidecarsSaved = true;
             try { RecordingSidecars.WriteInputEvents(e.FilePath, inputEvents ?? Array.Empty<double>()); }
-            catch { /* 분석은 메모리에 있는 시각 정보로 계속 진행 */ }
+            catch { sidecarsSaved = false; }
             try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds ?? Array.Empty<(double, double)>()); }
-            catch { /* 분석은 메모리에 있는 마우스 기록으로 계속 진행 */ }
-            try { RecordingSidecars.WriteLookInput(e.FilePath, lookInput); }
-            catch { /* 분석은 메모리에 있는 방향 기록으로 계속 진행 */ }
+            catch { sidecarsSaved = false; }
+            try { RecordingSidecars.WriteMouseInput(e.FilePath, mouseInput); }
+            catch { sidecarsSaved = false; }
             CleanupRecorder();
             statusLabel.Text = "저장 완료 · 분석 준비 중…";
             fileLabel.Text = $"저장 위치: {e.FilePath}";
-            _ = AnalyzeVideoAsync(e.FilePath, inputEvents, mouseSpeeds, lookInput);
+            var fallbackInputs = sidecarsSaved ? null : new AnalysisInputs(inputEvents, mouseSpeeds, mouseInput, CanCache: false);
+            _ = AnalyzeVideoAsync(e.FilePath, fallbackInputs: fallbackInputs);
         });
     }
 
@@ -347,8 +351,7 @@ public sealed class MainForm : UserControl
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)
         };
         if (dialog.ShowDialog(owner) == DialogResult.OK)
-            await AnalyzeVideoAsync(dialog.FileName, LoadInputEvents(dialog.FileName), LoadMouseSpeeds(dialog.FileName),
-                LoadLookInput(dialog.FileName), owner);
+            await AnalyzeVideoAsync(dialog.FileName, owner);
     }
 
     public async Task SaveLatestAnalysisAsync(IWin32Window? owner = null)
@@ -408,19 +411,27 @@ public sealed class MainForm : UserControl
         }
     }
 
-    private async Task AnalyzeVideoAsync(string path, IReadOnlyList<double>? inputEvents,
-        IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, RecordingLookInput? lookInput = null, IWin32Window? owner = null)
+    private async Task AnalyzeVideoAsync(string path, IWin32Window? owner = null, AnalysisInputs? fallbackInputs = null)
     {
         owner ??= DialogOwner;
         analyzing = true;
         analyzeButton.Enabled = false;
         startButton.Enabled = false;
+        statusLabel.Text = "저장된 분석 결과 확인 중…";
         var progress = new Progress<int>(percent => statusLabel.Text = $"영상 분석 중… {percent}%");
         try
         {
-            VideoAnalysis analysis = await VideoAnalyzer.AnalyzeAsync(path, inputEvents, mouseSpeeds, progress, lookInput: lookInput);
+            var (analysis, cacheHit) = await Task.Run(() => analysisCache.GetOrAnalyzeAsync(path, async fullPath =>
+            {
+                AnalysisInputs inputs = fallbackInputs ?? LoadAnalysisInputs(fullPath);
+                VideoAnalysis result = await VideoAnalyzer.AnalyzeAsync(fullPath, inputs.Events, inputs.MouseSpeeds,
+                    progress, mouseInput: inputs.MouseInput);
+                return (result, inputs.CanCache);
+            }, useCache: fallbackInputs is null));
             if (IsDisposed) return;
-            statusLabel.Text = $"분석 완료 · 최고 위험도 {analysis.PeakRisk:0}/100";
+            statusLabel.Text = cacheHit
+                ? "저장된 분석 결과 불러옴"
+                : $"분석 완료 · 최고 위험도 {analysis.PeakRisk:0}/100";
             ShowAnalysis(analysis, owner);
         }
         catch (Exception ex)
@@ -450,34 +461,36 @@ public sealed class MainForm : UserControl
         if (inputMonitor is null) return;
         pendingInputEvents = inputMonitor.Stop();
         pendingMouseSpeeds = inputMonitor.GetMouseSpeeds();
-        pendingLookInput = inputMonitor.GetLookInput();
+        pendingMouseInput = inputMonitor.GetMouseInput();
         inputMonitor.Dispose();
         inputMonitor = null;
     }
 
-    private static IReadOnlyList<double>? LoadInputEvents(string videoPath)
+    private static AnalysisInputs LoadAnalysisInputs(string videoPath)
     {
-        string sidecar = RecordingSidecars.InputEventsPath(videoPath);
-        if (!File.Exists(sidecar)) return null;
-        try { return RecordingSidecars.ReadInputEvents(sidecar); }
-        catch { return null; }
+        bool canCache = true;
+        var events = ReadSidecar(RecordingSidecars.InputEventsPath(videoPath), RecordingSidecars.ReadInputEvents);
+        var mouseSpeeds = ReadSidecar(RecordingSidecars.MouseSpeedPath(videoPath), RecordingSidecars.ReadMouseSpeeds);
+        var mouseInput = ReadSidecar(RecordingSidecars.MouseInputPath(videoPath), RecordingSidecars.ReadMouseInput);
+        return new AnalysisInputs(events, mouseSpeeds, mouseInput, canCache);
+
+        T? ReadSidecar<T>(string sidecar, Func<string, T?> read) where T : class
+        {
+            try { return read(sidecar); }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or JsonException)
+            {
+                return null;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                canCache = false;
+                return null;
+            }
+        }
     }
 
-    private static IReadOnlyList<(double Time, double Speed)>? LoadMouseSpeeds(string videoPath)
-    {
-        string sidecar = RecordingSidecars.MouseSpeedPath(videoPath);
-        if (!File.Exists(sidecar)) return null;
-        try { return RecordingSidecars.ReadMouseSpeeds(sidecar); }
-        catch { return null; }
-    }
-
-    private static RecordingLookInput? LoadLookInput(string videoPath)
-    {
-        string sidecar = RecordingSidecars.LookInputPath(videoPath);
-        if (!File.Exists(sidecar)) return null;
-        try { return RecordingSidecars.ReadLookInput(sidecar); }
-        catch { return null; }
-    }
+    private sealed record AnalysisInputs(IReadOnlyList<double>? Events,
+        IReadOnlyList<(double Time, double Speed)>? MouseSpeeds, RecordingMouseInput? MouseInput, bool CanCache);
 
     public bool ConfirmShutdown()
     {

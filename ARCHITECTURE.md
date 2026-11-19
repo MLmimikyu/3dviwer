@@ -2,6 +2,90 @@
 
 `ControlCenter`는 .NET 8 WinForms 앱입니다. 선택한 대상 창의 `HWND`를 화면 보정, 마우스 보정, 녹화에 전달합니다. 통합 모드에서는 세 기능이 하나의 프로세스에서 동작합니다. 실행 중에는 Windows의 창·입력 기능을 호출하고, 녹화 이후에는 디스크의 영상과 JSON을 읽고 씁니다. 모든 데이터는 로컬에서 처리합니다. [프로젝트 참조](ControlCenter/ControlCenter.csproj) · [대상 창 연결](ControlCenter/MainForm.cs#L269)
 
+## 저장소 디렉터리 구조
+
+Git에서 관리하는 소스, 프로젝트 설정, 문서, 테스트 자료입니다. `ControlCenter`가 `CalmFilter`, `MouseSmootherWindows`, `WindowRecorder`의 프로젝트를 참조하고, 각 프로젝트는 필요한 `Shared` 소스를 직접 컴파일합니다.
+
+```text
+3dviwer/
+├── .gitattributes                          MP4의 Git LFS 추적 규칙
+├── .gitignore                              빌드 산출물과 로컬 작업 파일의 Git 제외 규칙
+├── ARCHITECTURE.md                         앱 구조와 동작 흐름
+├── calmfilter_architecture.svg             프로젝트 초기 설계도
+├── 4.py                                    macOS용 마우스 속도 제한 프로토타입
+├── ControlCenter/                          통합 실행 앱
+│   ├── ControlCenter.csproj                프로젝트 참조와 빌드 설정
+│   ├── Program.cs                          통합 앱 실행 진입점
+│   ├── MainForm.cs                         대상 창 선택, 공통 상태, 세 기능 연결
+│   ├── MainForm.Layout.cs                  데이터·녹화 탭과 공통 UI 구성
+│   ├── MainForm.Drawer.cs                  하단 패널 표시와 위치 조정
+│   ├── MainForm.Accordion.cs               통합보정 섹션 열기·닫기 및 애니메이션
+│   ├── MainForm.Settings.cs                자동맞춤 UI, 설정 JSON과 HEX 읽기·쓰기
+│   ├── MainForm.Modules.cs                 선택적 DLL 검색과 UI 연결
+│   ├── MainForm.Developer.cs               개발자 그래프 표시와 샘플 수집
+│   ├── CorrectionSettings.cs              설정 모델, 자동맞춤 계산과 직렬화
+│   ├── DeveloperTelemetry.cs               보정 상태와 이벤트 기록
+│   ├── DeveloperGraphForm.cs              보정 상태 시계열 그래프
+│   ├── GlassPanel.cs                       통합 화면용 패널 컨트롤
+│   ├── Modules/
+│   │   └── IControlCenterModule.cs        선택적 모듈의 UI와 보정 제어 인터페이스
+│   └── README.md                           통합 앱 실행법과 모듈 연결 방법
+├── CalmFilter/                             실시간 화면 보정
+│   ├── CalmFilter.csproj                   WinForms 빌드와 공통 소스 참조
+│   ├── Program.cs                          단독 실행 진입점
+│   ├── MainForm.cs                         보정 UI와 장면에 따른 필터 계산
+│   ├── ScreenColorAnalyzer.cs              화면 캡처, 밝기·색상·채도 측정
+│   ├── SceneColorInfo.cs                   장면 분석 결과 모델
+│   ├── ColorFilterModes.cs                 색상 모드 목록과 RGB 편향 선택
+│   ├── OverlayForm.cs                      대상 창 위 색조·불투명도 표시
+│   ├── CalmSettings.cs                     화면 보정 설정 모델
+│   ├── NativeMethods.cs                    캡처·오버레이용 Win32 호출
+│   ├── MouseSpeedMonitor.cs                마우스 훅 기반 속도 측정 코드
+│   └── README.md                           화면 보정 사용법
+├── MouseSmootherWindows/                   실시간 마우스 보정
+│   ├── MouseSmootherWindows.csproj         WinForms 빌드와 공통 소스 참조
+│   ├── Program.cs                          단독 실행 진입점
+│   ├── MainForm.cs                         대상 창과 속도·부드러움 UI
+│   ├── MouseSmootherEngine.cs              이동 상쇄, 감도와 속도 제한, 재출력
+│   ├── NativeMethods.cs                    SendInput과 창 확인 등 Win32 호출
+│   └── README.md                           마우스 보정 사용법
+├── WindowRecorder/                         녹화·영상 분석·결과 저장
+│   ├── WindowRecorder.csproj               OpenCV와 ScreenRecorderLib 참조
+│   ├── app.manifest                        Windows 실행과 긴 경로 지원 설정
+│   ├── Program.cs                          단독 실행 진입점
+│   ├── MainForm.cs                         녹화 제어, 분석 요청, 결과창 열기
+│   ├── NativeMethods.cs                    단축키 등 Win32 호출
+│   ├── InputEventMonitor.cs                녹화 시간축에 맞춘 입력 시각과 마우스 이동 기록
+│   ├── RecordingSidecars.cs                녹화 영상 옆 입력 JSON 읽기·쓰기
+│   ├── VideoAnalyzer.cs                   OpenCV 프레임 분석과 위험도 계산
+│   ├── VideoAnalysis.cs                   영상 샘플·통계·구간 결과 모델
+│   ├── VideoAnalysisFile.cs               분석 JSON 읽기·쓰기와 형식 검증
+│   ├── VideoAnalysisCache.cs              영상·입력 파일 확인과 로컬 결과 재사용
+│   ├── MouseSpeedVideoExporter.cs          마우스 속도 그래프를 영상에 합성
+│   ├── AnalysisForm.cs                     위험도 타임라인과 분석 결과 UI
+│   └── README.md                           녹화·분석 사용법
+├── Shared/                                 여러 프로젝트에서 컴파일하는 공통 소스
+│   ├── BrightnessMetrics.cs                 화면·영상의 공통 밝기 계산
+│   ├── RawMouseInputListener.cs             Windows Raw Input 상대 이동 수신
+│   ├── WindowCatalog.cs                     열린 Windows 창 목록 조회
+│   ├── WindowChoice.cs                      창 HWND와 제목 모델
+│   └── WindowChoiceList.cs                  창 선택 콤보박스 목록 갱신
+├── PrivacyStorage/                         별도 개인정보 관리 코드
+│   ├── LocalDataStore.cs                    로컬 데이터와 인덱스 저장
+│   ├── MouseSpeedLogger.cs                  마우스 속도 CSV 기록
+│   ├── PrivacyManager.cs                    동의, 데이터 삭제, 보관 기간 관리
+│   ├── PrivacyModels.cs                     프로필과 동의 등 저장 모델
+│   └── README.md                            앱에서 참조하는 방법
+└── test-videos/                             로컬 분석 테스트 자료
+    ├── 2026-11-19 13-14-00.mp4
+    ├── 2026-11-19 13-57-10.mp4
+    ├── recording-2026-10-15-13-13-51.mp4
+    ├── 녹화_2026-11-15_21-33-18.mp4
+    ├── 녹화_2026-11-15_21-33-18.mp4.inputs.json
+    ├── 녹화_2026-11-15_21-33-18.mp4.mouse-speed.json
+    └── 녹화_2026-11-15_21-33-18_speed-graph.mp4
+```
+
 ## 창 선택과 실시간 보정
 
 ```mermaid
@@ -47,42 +131,42 @@ flowchart TB
     subgraph process ["ControlCenter.exe"]
         record["WindowRecorder · 창 녹화"]
         openVideo[데이터 탭 · 기존 영상 분석]
+        lookup{"유효한 분석 캐시가 있는가"}
         analyze["VideoAnalyzer · OpenCV 분석"]
         result["VideoAnalysis · 샘플과 구간"]
         view["AnalysisForm · 그래프와 통계"]
         fit["자동맞춤 · CorrectionSettings.FitTo"]
         apply["MainForm · 화면과 마우스 설정 적용"]
-        module[선택적 FOV DLL]
-        record -->|녹화 완료 시 경로와 입력 기록 전달| analyze
-        openVideo -->|영상과 옆에 있는 입력 기록 읽기| analyze
+        record -->|녹화 완료| lookup
+        openVideo -->|영상 선택| lookup
+        lookup -->|있음 · 저장된 결과 읽기| result
+        lookup -->|없음 · 영상과 입력 기록 분석| analyze
         analyze --> result
         result --> view
         fit --> apply
-        apply -->|대상 HWND와 FOV 값| module
     end
 
     subgraph disk ["로컬 디스크"]
         recording[MP4와 입력 기록 JSON]
-        report[분석 결과 .analysis.json]
-        clips[저해상도 둘러보기 AVI]
+        cache[자동 저장 분석 캐시]
+        report[수동 저장 결과 .analysis.json]
         settings["보정 설정 settings/current.json"]
     end
 
     record -->|녹화 파일과 입력 기록 저장| recording
     recording --> openVideo
+    cache -->|파일 정보와 분석 버전 확인| lookup
+    analyze -->|분석 결과 자동 저장| cache
     result -->|사용자가 결과 저장| report
     report -->|데이터 탭에서 열기| view
     report -->|자동맞춤 탭에서 열기| fit
-    analyze -->|좌우 둘러보기 후보 추출| clips
-    clips -.-> model[사용자가 실행하는 로컬 FOV 모델]
-    model -.->|분석 JSON에 판별값 기록| report
     apply <-->|사용자가 설정 저장 또는 불러오기| settings
 ```
 
-1. **녹화**는 ScreenRecorderLib로 대상 창을 H.264 MP4에 기록합니다. 같은 시간축에 입력 시각(`.inputs.json`), 마우스 속도(`.mouse-speed.json`), 방향과 이동 키 사용 구간(`.look-input.json`)을 저장합니다. 녹화가 끝나면 메모리에 있는 입력 기록을 분석기에 바로 넘깁니다. [녹화 시작](WindowRecorder/MainForm.cs#L167) · [녹화 완료](WindowRecorder/MainForm.cs#L267) · [입력 파일 형식](WindowRecorder/RecordingSidecars.cs#L17)
-2. **영상 분석**은 OpenCV를 백그라운드에서 실행합니다. 영상에서 초당 약 10회 특징점의 이동을 추적해 화면 이동·회전·흔들림을 추정하고 밝기 변화를 더합니다. 연속된 유사 프레임, 입력부터 화면이 반응할 때까지 걸린 시간, 최근의 반복 움직임도 위험도에 반영합니다. 결과는 `VideoAnalysis`를 거쳐 곧바로 결과창에 표시됩니다. [프레임 분석](WindowRecorder/VideoAnalyzer.cs#L38) · [특징점 추적](WindowRecorder/VideoAnalyzer.cs#L141) · [결과 모델](WindowRecorder/VideoAnalysis.cs#L24)
-3. **둘러보기 클립**은 수평 마우스 입력과 화면의 좌우 움직임이 겹치고 이동 키가 눌리지 않은 구간에서 생성합니다. 검출에는 방향 파일이 필요하며, 이동 판정은 WASD·화살표·Space에 기반합니다. 클립은 원본 영상 옆이나 로컬 데이터 폴더에 긴 변 최대 320px, 최대 10fps의 AVI로 저장합니다. [이동 입력 기록](WindowRecorder/InputEventMonitor.cs#L19) · [구간 검출](WindowRecorder/LookSegmentDetector.cs#L18) · [클립 저장](WindowRecorder/LookClipExporter.cs#L50)
-4. **결과 열기**는 저장한 분석 JSON을 `VideoAnalysis`로 읽어 새로 분석했을 때와 같은 `AnalysisForm`을 복원합니다. 리포트는 샘플과 구간을 담고, 원본 MP4와 클립은 파일 경로로 참조합니다. JSON만으로 그래프를 복원할 수 있고, 영상 재생에는 참조된 파일이 필요합니다. [결과 JSON](WindowRecorder/VideoAnalysisFile.cs#L21) · [결과창](WindowRecorder/MainForm.cs#L440)
+1. **녹화**는 ScreenRecorderLib로 대상 창을 H.264 MP4에 기록합니다. 같은 시간축에 입력 시각(`.inputs.json`), 마우스 속도(`.mouse-speed.json`), 방향(`.look-input.json`)을 저장합니다. 녹화가 끝나면 저장한 영상을 분석하는 흐름으로 이어집니다. [녹화 시작](WindowRecorder/MainForm.cs#L169) · [녹화 완료](WindowRecorder/MainForm.cs#L269) · [입력 파일 형식](WindowRecorder/RecordingSidecars.cs#L17)
+2. **캐시 확인**은 영상의 전체 경로와 분석 버전, 원본 및 세 입력 JSON의 크기와 수정·생성 시각을 기준으로 이미 저장한 결과를 찾습니다. 일치하면 저장된 결과로 결과창을 표시합니다. 영상이나 입력 기록이 바뀌었거나 캐시가 없거나 손상된 경우 영상 분석으로 이어집니다. 수동으로 저장한 기존 결과도 데이터 탭의 **분석 결과 JSON 열기**로 바로 열 수 있습니다. [분석 캐시](WindowRecorder/VideoAnalysisCache.cs)
+3. **영상 분석**은 프로젝트에 포함된 OpenCV를 백그라운드에서 실행합니다. 영상에서 초당 약 10회 특징점의 이동을 추적해 화면 이동·회전·흔들림을 추정하고 밝기 변화를 더합니다. 연속된 유사 프레임, 입력부터 화면이 반응할 때까지 걸린 시간, 최근의 반복 움직임도 위험도에 반영합니다. 완료한 `VideoAnalysis`는 결과창에 표시하고 로컬 캐시에 자동 저장합니다. [프레임 분석](WindowRecorder/VideoAnalyzer.cs) · [결과 모델](WindowRecorder/VideoAnalysis.cs)
+4. **결과 열기**는 저장한 분석 JSON을 `VideoAnalysis`로 읽어 새로 분석했을 때와 같은 `AnalysisForm`을 복원합니다. 분석 JSON은 샘플과 위험도 구간을 담으며 원본 영상은 파일 경로로 참조합니다. JSON만으로 그래프를 복원할 수 있고, 영상 재생에는 원본 파일이 필요합니다. [결과 JSON](WindowRecorder/VideoAnalysisFile.cs#L21) · [결과창](WindowRecorder/MainForm.cs)
 
 ### 자동맞춤이 바꾸는 값
 
@@ -92,17 +176,36 @@ flowchart TB
 | 영상 밝기 분산 | 표준편차를 밝기 범위에 맞춰 환산한 필터 감도 0–100% |
 | 영상 평균 RGB | 우세한 색 편향에 맞춘 색상 모드 |
 | 마우스 속도 평균과 분산 | 평균 속도에 반비례하는 감도와 `(평균 + 2 × 표준편차) × 감도 배율`로 계산한 속도 상한 |
-| 로컬 모델의 FOV 판별값 | `analysis.fovClassification` 또는 `analysis.fovDegrees` |
 
-자동맞춤은 **저장된 분석 결과를 사용자가 열 때** 계산합니다. 계산한 값은 현재 UI와 보정 모듈에 전달되고, 보정 ON/OFF는 통합보정에서 제어합니다. **HEX 가져오기·내보내기**는 현재 보정 설정을 담은 JSON을 16진수 문자열로 주고받는 기능입니다. [계산 규칙](ControlCenter/CorrectionSettings.cs#L36) · [설정 적용](ControlCenter/MainForm.Settings.cs#L124) · [HEX 변환](ControlCenter/CorrectionSettings.cs#L90)
+자동맞춤은 **저장된 분석 결과를 사용자가 열 때** 계산합니다. 계산한 값은 현재 UI와 보정 모듈에 전달되고, 보정 ON/OFF는 통합보정에서 제어합니다. **HEX 가져오기·내보내기**는 현재 보정 설정을 담은 JSON을 16진수 문자열로 주고받는 기능입니다. [계산 규칙](ControlCenter/CorrectionSettings.cs#L34) · [설정 적용](ControlCenter/MainForm.Settings.cs#L116) · [HEX 변환](ControlCenter/CorrectionSettings.cs#L80)
 
-## 로컬 파일과 FOV 연결점
+## 실행 중 사용하는 폴더 구조
 
-| 파일 | 위치 또는 역할 |
-| --- | --- |
-| MP4와 입력 기록 JSON | 녹화할 때 선택한 경로. 입력 기록은 원본 MP4 바로 옆에 저장 |
-| `.analysis.json` | 기본 위치 `%LOCALAPPDATA%\MotionSicknessDetector\analysis`. 데이터 탭과 자동맞춤에서 모두 읽음 |
-| 둘러보기 AVI | `<원본 파일명>.look-clips/<id>/` 또는 `%LOCALAPPDATA%\MotionSicknessDetector\look-clips\<id>` |
-| `settings/current.json` | `%LOCALAPPDATA%\MotionSicknessDetector` 아래. 데이터 탭에서 수동 저장·불러오기 |
+```text
+<선택한 녹화 폴더>/
+├── 영상.mp4
+├── 영상.mp4.inputs.json
+├── 영상.mp4.mouse-speed.json
+└── 영상.mp4.look-input.json
 
-사용자 모델은 분석 JSON의 `analysis.lookSegments[].clipPath`에서 클립 경로를 읽고, 결과를 `analysis.fovClassification` 또는 `analysis.fovDegrees`에 기록하면 됩니다. 판별 결과가 있는 JSON을 자동맞춤에서 열면 값이 UI에 표시됩니다. `IControlCenterFovSettings`를 구현한 선택적 `fov` DLL을 설치한 경우, 같은 값과 대상 창 핸들이 DLL에 전달됩니다. 판별 모델과 DLL의 연결은 각각 로컬 파일과 프로세스 내부 인터페이스를 사용합니다. [모델 연결 방법](ControlCenter/README.md#로컬-fov-모델-연결) · [FOV 모듈 인터페이스](ControlCenter/Modules/IControlCenterModule.cs#L21)
+<마우스 속도 그래프 내보내기 폴더>/
+└── <영상 이름>_speed-graph.mp4             사용자가 지정할 수 있는 기본 파일명
+
+%LOCALAPPDATA%/
+├── MotionSicknessDetector/
+│   ├── analysis/
+│   │   ├── <영상 이름>.analysis.json        사용자가 저장한 결과의 기본 위치
+│   │   └── cache/
+│   │       └── <영상 식별자>.analysis.json  다시 열 때 사용할 자동 캐시
+│   └── settings/
+│       └── current.json                   통합 앱의 화면·마우스 설정
+└── CalmFilter/
+    └── settings.json                      단독 화면 보정 앱 설정
+
+<실행 파일 폴더>/
+├── ControlCenter.exe                      통합 앱 진입점
+└── Modules/
+    └── <선택적 모듈>.dll                    사용자 확장 기능
+```
+
+기존 확장 슬롯은 실행 파일 폴더의 `Modules`에서 DLL을 찾아 `IControlCenterModule`을 통해 모듈 화면을 엽니다. [모듈 로더](ControlCenter/MainForm.Modules.cs) · [모듈 인터페이스](ControlCenter/Modules/IControlCenterModule.cs)

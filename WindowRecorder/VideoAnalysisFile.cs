@@ -18,7 +18,9 @@ public static class VideoAnalysisFile
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "MotionSicknessDetector", "analysis");
 
-    public static void Save(string path, VideoAnalysis analysis)
+    public static void Save(string path, VideoAnalysis analysis) => Save(path, analysis, cacheKey: null);
+
+    internal static void Save(string path, VideoAnalysis analysis, string? cacheKey)
     {
         ArgumentNullException.ThrowIfNull(analysis);
         string destination = Path.GetFullPath(path);
@@ -26,7 +28,7 @@ public static class VideoAnalysisFile
         try
         {
             using (var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                JsonSerializer.Serialize(output, new Report(Format, Version, analysis), JsonOptions);
+                JsonSerializer.Serialize(output, new Report(Format, Version, analysis, cacheKey), JsonOptions);
             File.Move(temporaryPath, destination, overwrite: true);
         }
         finally
@@ -35,19 +37,28 @@ public static class VideoAnalysisFile
         }
     }
 
-    public static VideoAnalysis Load(string path)
+    public static VideoAnalysis Load(string path) => Validate(ReadReport(path));
+
+    internal static VideoAnalysis? LoadCached(string path, string cacheKey)
+    {
+        Report? report = ReadReport(path);
+        return report?.CacheKey == cacheKey ? Validate(report) : null;
+    }
+
+    private static Report? ReadReport(string path)
     {
         using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        Report? report;
-        try { report = JsonSerializer.Deserialize<Report>(input, JsonOptions); }
+        try { return JsonSerializer.Deserialize<Report>(input, JsonOptions); }
         catch (JsonException error) { throw new InvalidDataException("영상 분석 JSON의 형식이 올바르지 않습니다.", error); }
+    }
 
+    private static VideoAnalysis Validate(Report? report)
+    {
         if (report?.Kind != Format || report.Analysis is not VideoAnalysis analysis)
             throw new InvalidDataException("영상 분석 결과 파일을 선택해 주세요.");
         if (report.Version != Version)
             throw new InvalidDataException($"지원하지 않는 영상 분석 결과 버전입니다 ({report.Version}).");
         if (string.IsNullOrWhiteSpace(analysis.FilePath) || analysis.Samples is null || analysis.RiskSegments is null ||
-            analysis.LookSegments is null ||
             !IsValidTime(analysis.DurationSeconds))
             throw new InvalidDataException("영상 분석 결과에 필수 항목이 빠져 있거나 값이 올바르지 않습니다.");
 
@@ -64,11 +75,6 @@ public static class VideoAnalysisFile
             !IsValidTime(segment.EndSeconds) || segment.EndSeconds < segment.StartSeconds || !IsValidRisk(segment.PeakRisk)))
             throw new InvalidDataException("영상 분석 결과의 위험 구간 값이 올바르지 않습니다.");
 
-        if (analysis.LookSegments.Any(segment => segment is null || !IsValidTime(segment.StartSeconds) ||
-            !IsValidTime(segment.EndSeconds) || segment.EndSeconds < segment.StartSeconds) ||
-            (analysis.FovDegrees is double degrees && !(degrees is > 0 and < 180)))
-            throw new InvalidDataException("영상 분석 결과의 FOV 추정 값이 올바르지 않습니다.");
-
         return analysis;
     }
 
@@ -79,5 +85,6 @@ public static class VideoAnalysisFile
     private sealed record Report(
         [property: JsonRequired] string Kind,
         [property: JsonRequired] int Version,
-        [property: JsonRequired] VideoAnalysis Analysis);
+        [property: JsonRequired] VideoAnalysis Analysis,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CacheKey);
 }
