@@ -269,6 +269,7 @@ public sealed partial class MainForm : Form
     private void OnTargetSelected()
     {
         if (fillingTargets) return;
+        UpdateAutoFitTarget((targetPicker.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero);
         if (targetPicker.SelectedItem is not WindowChoice selected)
         {
             mouse.UseSharedWindow(IntPtr.Zero, string.Empty);

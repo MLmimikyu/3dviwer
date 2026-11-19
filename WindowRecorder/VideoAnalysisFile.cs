@@ -14,7 +14,9 @@ public static class VideoAnalysisFile
         WriteIndented = true
     };
 
-    public static string DefaultDirectory => Path.Combine(
+    public static string DefaultDirectory => Path.Combine(StorageDirectory, "reports");
+
+    public static string StorageDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "MotionSicknessDetector", "analysis");
 
@@ -37,7 +39,13 @@ public static class VideoAnalysisFile
         }
     }
 
-    public static VideoAnalysis Load(string path) => Validate(ReadReport(path));
+    public static VideoAnalysis Load(string path)
+    {
+        Report? report = ReadReport(path);
+        if (report?.CacheKey is not null)
+            throw new InvalidDataException("분석 결과 폴더에 저장된 JSON 파일을 선택해 주세요.");
+        return Validate(report);
+    }
 
     internal static VideoAnalysis? LoadCached(string path, string cacheKey)
     {

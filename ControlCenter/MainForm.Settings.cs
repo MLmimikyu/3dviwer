@@ -8,15 +8,22 @@ public sealed partial class MainForm
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MotionSicknessDetector");
     private static readonly string SettingsDirectory = Path.Combine(DataDirectory, "settings");
     private static readonly string SettingsPath = Path.Combine(SettingsDirectory, "current.json");
+    private const string NoAnalysisReports = "데이터 탭에서 영상을 분석하거나 분석 결과를 저장하세요.";
+
+    private readonly ComboBox autoFitReportPicker = new()
+    {
+        Location = new Point(16, 44), Width = 398, DropDownStyle = ComboBoxStyle.DropDownList,
+        AccessibleName = "저장된 분석 결과", Font = BodyFont
+    };
 
     private readonly Label autoFitSummary = new()
     {
-        Location = new Point(16, 93), Size = new Size(398, 92), ForeColor = TextMain,
+        Location = new Point(16, 128), Size = new Size(398, 99), ForeColor = TextMain,
         BackColor = Color.Transparent, Font = BodyFont
     };
     private readonly Label autoFitStatus = new()
     {
-        Location = new Point(16, 187), Size = new Size(398, 55), ForeColor = TextMuted,
+        Location = new Point(16, 230), Size = new Size(398, 49), ForeColor = TextMuted,
         BackColor = Color.Transparent, Font = BodyFont
     };
     private readonly TextBox settingsHex = new()
@@ -26,6 +33,8 @@ public sealed partial class MainForm
         AccessibleName = "보정 설정 HEX"
     };
     private bool applyingCorrectionSettings;
+    private IntPtr autoFitTargetWindow;
+    private int autoFitTargetRevision;
 
     private void BuildAutoFitPage()
     {
@@ -35,16 +44,29 @@ public sealed partial class MainForm
             AutoScroll = true, BackColor = Color.Transparent
         };
 
-        var fitCard = NewCard(430, 244);
-        var loadAnalysis = AccentButton("분석 결과 열고 적용");
-        loadAnalysis.Location = new Point(16, 44);
+        var fitCard = NewCard(430, 281);
+        var loadAnalysis = AccentButton("선택한 결과 적용");
+        loadAnalysis.Location = new Point(16, 79);
+        loadAnalysis.Enabled = false;
+        autoFitReportPicker.DropDown += (_, _) => RefreshAutoFitReports();
+        autoFitReportPicker.SelectedIndexChanged += (_, _) =>
+            loadAnalysis.Enabled = autoFitReportPicker.Enabled && autoFitReportPicker.SelectedItem is AnalysisReport;
         loadAnalysis.Click += async (_, _) =>
         {
+            if (autoFitReportPicker.SelectedItem is not AnalysisReport report) return;
             loadAnalysis.Enabled = false;
-            try { await FitFromAnalysisAsync(); }
-            finally { if (!loadAnalysis.IsDisposed) loadAnalysis.Enabled = true; }
+            autoFitReportPicker.Enabled = false;
+            try { await FitFromAnalysisAsync(report); }
+            finally
+            {
+                if (!IsDisposed)
+                {
+                    autoFitReportPicker.Enabled = true;
+                    loadAnalysis.Enabled = autoFitReportPicker.SelectedItem is AnalysisReport;
+                }
+            }
         };
-        fitCard.Controls.AddRange([CardTitle("영상 분석 기반 자동맞춤"), loadAnalysis, autoFitSummary, autoFitStatus]);
+        fitCard.Controls.AddRange([CardTitle("영상 분석 기반 자동맞춤"), autoFitReportPicker, loadAnalysis, autoFitSummary, autoFitStatus]);
 
         var hexCard = NewCard(430, 186);
         var importHex = QuietButton("HEX 가져오기");
@@ -70,33 +92,76 @@ public sealed partial class MainForm
         pages[2].Controls.Add(content);
     }
 
-    private async Task FitFromAnalysisAsync()
+    private void RefreshAutoFitReports()
     {
+        if (!autoFitReportPicker.Enabled) return;
         try
         {
             Directory.CreateDirectory(VideoAnalysisFile.DefaultDirectory);
-            using var dialog = new OpenFileDialog
+            string? previous = (autoFitReportPicker.SelectedItem as AnalysisReport)?.Path;
+            var reports = new DirectoryInfo(VideoAnalysisFile.DefaultDirectory).EnumerateFiles("*.json")
+                .Concat(new DirectoryInfo(VideoAnalysisFile.StorageDirectory).EnumerateFiles("*.json"))
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(file => new AnalysisReport(file.FullName, file.DirectoryName == VideoAnalysisFile.DefaultDirectory
+                    ? file.Name : $"{file.Name} · 이전 폴더"))
+                .ToArray();
+
+            if (autoFitReportPicker.Items.Cast<AnalysisReport>().SequenceEqual(reports))
             {
-                Title = "자동맞춤에 사용할 영상 분석 결과",
-                Filter = VideoAnalysisFile.DialogFilter,
-                InitialDirectory = VideoAnalysisFile.DefaultDirectory,
-                RestoreDirectory = true
-            };
-            if (dialog.ShowDialog(drawerPopup) != DialogResult.OK) return;
+                if (reports.Length == 0) autoFitStatus.Text = NoAnalysisReports;
+                return;
+            }
 
+            autoFitReportPicker.BeginUpdate();
+            try
+            {
+                autoFitReportPicker.Items.Clear();
+                autoFitReportPicker.Items.AddRange(reports);
+                int previousIndex = Array.FindIndex(reports, report => report.Path == previous);
+                autoFitReportPicker.SelectedIndex = reports.Length == 0 ? -1 : Math.Max(0, previousIndex);
+            }
+            finally { autoFitReportPicker.EndUpdate(); }
+            if (reports.Length == 0) autoFitStatus.Text = NoAnalysisReports;
+            else if (autoFitStatus.Text == NoAnalysisReports) autoFitStatus.Text = string.Empty;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            autoFitStatus.Text = "분석 결과 폴더를 읽지 못했습니다.";
+        }
+    }
+
+    private async Task FitFromAnalysisAsync(AnalysisReport report)
+    {
+        int targetRevision = autoFitTargetRevision;
+        try
+        {
             autoFitStatus.Text = "분석 결과를 읽는 중입니다.";
-            var analysis = await Task.Run(() => VideoAnalysisFile.Load(dialog.FileName));
-            if (IsDisposed) return;
-            ApplyCorrectionSettings(CaptureCorrectionSettings().FitTo(analysis));
+            var analysis = await Task.Run(() => VideoAnalysisFile.Load(report.Path));
+            if (IsDisposed || targetRevision != autoFitTargetRevision) return;
 
-            var details = new List<string>();
-            if (analysis.Samples.Count == 0) details.Add("밝기·색상 샘플 없음");
-            if (analysis.MouseSpeedSampleCount == 0 || analysis.AverageMouseSpeed <= 0) details.Add("마우스 속도 샘플 없음");
-            autoFitStatus.Text = details.Count == 0 ? "분석 결과를 적용했습니다." : $"분석 결과 적용 · {string.Join(" / ", details)}";
+            bool hasVideoSamples = analysis.Samples.Count > 0;
+            bool hasMouseSamples = analysis.MouseSpeedSampleCount > 0 && analysis.AverageMouseSpeed > 0;
+            if (!hasVideoSamples && !hasMouseSamples)
+            {
+                autoFitStatus.Text = "이 파일에 자동맞춤에 사용할 샘플이 없습니다.";
+                return;
+            }
+            CorrectionSettings applied = CaptureCorrectionSettings().FitTo(analysis);
+            ApplyCorrectionSettings(applied);
+            string videoSettings = hasVideoSamples
+                ? $"밝기  임곗값 {applied.DarkThreshold} · 필터 감도 {applied.BrightnessStrength}%\n" +
+                    $"색상  {CalmFilter.ColorFilterModes.Names[applied.ColorModeIndex]}"
+                : "밝기·색상  샘플 없음";
+            string mouseSettings = hasMouseSamples
+                ? $"마우스  절대 감도 {applied.MouseSensitivity}% · 최대 {applied.MouseMaximumSpeed:N0} counts/s"
+                : "마우스  샘플 없음";
+            autoFitSummary.Text = $"최근 자동맞춤\n{report.DisplayName}\n{videoSettings}\n{mouseSettings}";
+            autoFitStatus.Text = "분석 결과를 적용했습니다.";
         }
         catch (Exception exception)
         {
-            if (IsDisposed) return;
+            if (IsDisposed || targetRevision != autoFitTargetRevision) return;
             autoFitStatus.Text = "분석 결과를 적용하지 못했습니다.";
             ShowSettingsError("자동맞춤", exception);
         }
@@ -133,7 +198,6 @@ public sealed partial class MainForm
         }
         ApplyColorSettings();
         ApplyMouseSettings();
-        RefreshAutoFitSummary();
     }
 
     private void ApplyMouseSettings()
@@ -143,11 +207,18 @@ public sealed partial class MainForm
         mouse.SetSmoothing(mouseSmoothing.Value);
     }
 
-    private void RefreshAutoFitSummary()
+    private void UpdateAutoFitTarget(IntPtr target)
     {
-        autoFitSummary.Text = $"밝기  임곗값 {darkThreshold.Value:0} · 필터 감도 {brightnessStrength.Value}%\n" +
-            $"색상  {CalmFilter.ColorFilterModes.Names[colorModeIndex]}\n" +
-            $"마우스  절대 감도 {mouseSensitivitySlider.Value}% · 최대 {mouseSpeedSlider.Value:N0} counts/s";
+        if (target == autoFitTargetWindow) return;
+        autoFitTargetWindow = target;
+        autoFitTargetRevision++;
+        autoFitSummary.Text = string.Empty;
+        autoFitStatus.Text = string.Empty;
+    }
+
+    private sealed record AnalysisReport(string Path, string DisplayName)
+    {
+        public override string ToString() => DisplayName;
     }
 
     private void SaveCurrentSettings() => RunSettingsAction("현재 보정 설정 저장", () =>

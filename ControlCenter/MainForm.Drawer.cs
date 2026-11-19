@@ -25,7 +25,7 @@ public sealed partial class MainForm
         if (!drawerPopup.Visible) drawerPopup.Show(this);
         drawerPopup.BringToFront();
         if (index == 0) BeginIntegratedReveal();
-        if (index == 2) RefreshAutoFitSummary();
+        if (index == 2) RefreshAutoFitReports();
     }
 
     private void CollapseDrawer()

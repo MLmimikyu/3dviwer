@@ -20,7 +20,7 @@ public sealed class MainForm : UserControl
     private readonly Button analyzeButton = new() { Text = "기존 MP4 분석", AutoSize = true };
     private readonly Label statusLabel = new() { Text = "대기 중", AutoSize = true };
     private readonly Label fileLabel = new() { Text = "저장 위치: 녹화 시작 시 선택", AutoEllipsis = true, AutoSize = false };
-    private readonly VideoAnalysisCache analysisCache = new(VideoAnalysisCache.DefaultDirectory);
+    private readonly VideoAnalysisCache analysisCache = new(VideoAnalysisCache.DefaultDirectory, VideoAnalysisFile.DefaultDirectory);
 
     private Recorder? recorder;
     private InputEventMonitor? inputMonitor;
@@ -393,6 +393,7 @@ public sealed class MainForm : UserControl
         owner ??= DialogOwner;
         try
         {
+            Directory.CreateDirectory(VideoAnalysisFile.DefaultDirectory);
             using var dialog = new OpenFileDialog
             {
                 Filter = VideoAnalysisFile.DialogFilter,
