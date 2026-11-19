@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using MotionSickness.Common;
 
 namespace MouseSmootherWindows;
 
 internal sealed class MouseSmootherEngine : IDisposable
 {
-    private const ulong SyntheticTag = 0x534D4F4F;
     private const int OutputFrequency = 240;
     private const double OutputIntervalSeconds = 1.0 / OutputFrequency;
     private const double MaxCatchUpSeconds = 1.0 / 60.0;
@@ -74,9 +74,13 @@ internal sealed class MouseSmootherEngine : IDisposable
         }
     }
 
-    public MouseSmootherEngine()
+    public MouseSmootherEngine(Action<int, int> observeRawMouseMove)
     {
-        rawInputListener = new RawMouseInputListener(OnRelativeMouseMove);
+        rawInputListener = new RawMouseInputListener((dx, dy) =>
+        {
+            observeRawMouseMove(dx, dy);
+            OnRelativeMouseMove(dx, dy);
+        });
         lastBudgetTime = clock.Elapsed.TotalSeconds;
         NativeMethods.BeginHighResolutionTimer();
         outputThread = new Thread(OutputLoop)
@@ -325,7 +329,7 @@ internal sealed class MouseSmootherEngine : IDisposable
                 Dx = x,
                 Dy = y,
                 Flags = NativeMethods.MouseEventMove,
-                ExtraInfo = new UIntPtr(SyntheticTag)
+                ExtraInfo = new UIntPtr(RawMouseInputListener.SyntheticMouseTag)
             }
         };
         return NativeMethods.SendInput(1, [input], Marshal.SizeOf<NativeMethods.Input>()) == 1;

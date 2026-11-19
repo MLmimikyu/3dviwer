@@ -8,7 +8,7 @@ internal static class MouseSpeedVideoExporter
     private const double WindowSeconds = 8;
 
     public static void Export(string inputPath, string outputPath, IReadOnlyList<(double Time, double Speed)> speeds,
-        IProgress<int>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<int>? progress = null, CancellationToken cancellationToken = default, string speedUnit = "px/s")
     {
         if (speeds.Count == 0) throw new InvalidOperationException("마우스 속도 기록이 없습니다.");
         using var capture = new VideoCapture(inputPath);
@@ -42,7 +42,7 @@ internal static class MouseSpeedVideoExporter
             }
             while (history.Count > 0 && time - history.Peek().Time > WindowSeconds) history.Dequeue();
 
-            DrawGraph(frame, time, currentSpeed, maxSpeed, history);
+            DrawGraph(frame, time, currentSpeed, maxSpeed, history, speedUnit);
             writer.Write(frame);
             frameIndex++;
             if (frameCount > 0) progress?.Report((int)Math.Clamp(frameIndex * 100 / frameCount, 0, 100));
@@ -51,7 +51,7 @@ internal static class MouseSpeedVideoExporter
     }
 
     private static void DrawGraph(Mat frame, double time, double currentSpeed, double maxSpeed,
-        IEnumerable<(double Time, double Speed)> history)
+        IEnumerable<(double Time, double Speed)> history, string speedUnit)
     {
         const int margin = 16;
         int panelWidth = Math.Min(360, frame.Width - margin * 2);
@@ -61,7 +61,7 @@ internal static class MouseSpeedVideoExporter
         Cv2.Rectangle(frame, panel, new Scalar(18, 18, 18), -1);
         Cv2.Rectangle(frame, panel, new Scalar(235, 235, 235), 1);
 
-        Cv2.PutText(frame, $"Mouse speed  {currentSpeed:0} px/s", new CvPoint(panel.X + 12, panel.Y + 25),
+        Cv2.PutText(frame, $"Mouse speed  {currentSpeed:0} {speedUnit}", new CvPoint(panel.X + 12, panel.Y + 25),
             HersheyFonts.HersheySimplex, 0.55, new Scalar(255, 255, 255), 1, LineTypes.AntiAlias);
 
         int left = panel.X + 34;

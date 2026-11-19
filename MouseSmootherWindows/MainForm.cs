@@ -33,13 +33,14 @@ public sealed class MainForm : UserControl
     public bool IsActive => engine.IsActive;
     public bool OutputFailed => engine.OutputFailed;
     public int MaximumSpeed => (int)speed.Value;
+    public event Action<int, int>? RawMouseMoved;
 
     public MainForm()
     {
         BackColor = Color.White;
         Font = new Font("Segoe UI", 10F);
 
-        engine = new MouseSmootherEngine();
+        engine = new MouseSmootherEngine((dx, dy) => RawMouseMoved?.Invoke(dx, dy));
         speed.ValueChanged += (_, _) =>
         {
             engine.MaxSpeed = (double)speed.Value;

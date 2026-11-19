@@ -6,7 +6,7 @@ public sealed partial class MainForm
 {
     private void OpenTab(int index)
     {
-        if (index < 0 || index > 3 || (index < 3 && targetPicker.SelectedItem is not WindowChoice)) return;
+        if (index < 0 || index > 3 || (index < 2 && targetPicker.SelectedItem is not WindowChoice)) return;
         if (drawerOpen && selectedTab == index) { CollapseDrawer(); return; }
         drawerAnimationTimer.Stop();
         revealingSectionsSequentially = false;
@@ -25,6 +25,7 @@ public sealed partial class MainForm
         if (!drawerPopup.Visible) drawerPopup.Show(this);
         drawerPopup.BringToFront();
         if (index == 0) BeginIntegratedReveal();
+        if (index == 2) RefreshAutoFitSummary();
     }
 
     private void CollapseDrawer()

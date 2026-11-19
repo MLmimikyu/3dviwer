@@ -48,7 +48,7 @@ internal sealed class AnalysisForm : Form
             Padding = new Padding(18, 14, 18, 12),
             Margin = Padding.Empty
         };
-        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 176));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 188));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         content.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
@@ -86,7 +86,7 @@ internal sealed class AnalysisForm : Form
         };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
 
         var heading = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -155,13 +155,14 @@ internal sealed class AnalysisForm : Form
         heading.Controls.Add(headingText, 0, 0);
         heading.Controls.Add(stateBadge, 1, 0);
 
-        var metrics = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty };
-        for (int i = 0; i < 4; i++) metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        var metrics = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent, ColumnCount = 5, RowCount = 1, Margin = Padding.Empty };
+        for (int i = 0; i < metrics.ColumnCount; i++) metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
         metrics.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         metrics.Controls.Add(Metric("평균 위험도", $"{analysis.AverageRisk:0} / 100", RiskColor(analysis.AverageRisk)), 0, 0);
         metrics.Controls.Add(Metric("최고 위험도", $"{analysis.PeakRisk:0} / 100", RiskColor(analysis.PeakRisk)), 1, 0);
         metrics.Controls.Add(Metric("평균 입력 지연", analysis.EstimatedInputLag.HasValue ? $"{analysis.EstimatedInputLag:0} ms" : "자료 없음", AnalysisTheme.Text), 2, 0);
         metrics.Controls.Add(Metric("최대 화면 랙", analysis.PeakScreenLag.HasValue ? $"{analysis.PeakScreenLag:0} ms" : "감지 안 됨", AnalysisTheme.Text), 3, 0);
+        metrics.Controls.Add(Metric("수평 FOV 판별", FormatFov(analysis), AnalysisTheme.Text), 4, 0);
 
         string statsDescription = "Rec. 601 luma. 프레임 중앙 90%를 96px 너비로 축소해 계산하고, 가장 어두운/밝은 픽셀 각 5%를 제외한 평균입니다.";
         var stats = new Label
@@ -173,9 +174,9 @@ internal sealed class AnalysisForm : Form
             TextAlign = ContentAlignment.MiddleLeft,
             AccessibleDescription = statsDescription,
             Text = $"밝기 평균/분산 {analysis.AverageBrightness:0.0} / {analysis.BrightnessVariance:0.0}   ·   " +
-                   $"B {analysis.AverageBlue:0.0}/{analysis.BlueVariance:0.0}  G {analysis.AverageGreen:0.0}/{analysis.GreenVariance:0.0}  R {analysis.AverageRed:0.0}/{analysis.RedVariance:0.0}   ·   " +
+                   $"B {analysis.AverageBlue:0.0}/{analysis.BlueVariance:0.0}  G {analysis.AverageGreen:0.0}/{analysis.GreenVariance:0.0}  R {analysis.AverageRed:0.0}/{analysis.RedVariance:0.0}\n" +
                    (analysis.MouseSpeedSampleCount > 0
-                       ? $"마우스 속도 평균/분산 {analysis.AverageMouseSpeed:0.0} / {analysis.MouseSpeedVariance:0.0} px/s (n={analysis.MouseSpeedSampleCount})"
+                       ? $"마우스 속도 평균/분산 {analysis.AverageMouseSpeed:0.0} / {analysis.MouseSpeedVariance:0.0} {analysis.MouseSpeedUnit} (n={analysis.MouseSpeedSampleCount})"
                        : "마우스 기록 없음")
         };
         analysisToolTip.SetToolTip(stats, statsDescription);
@@ -185,6 +186,20 @@ internal sealed class AnalysisForm : Form
         layout.Controls.Add(stats, 0, 2);
         card.Controls.Add(layout);
         return card;
+    }
+
+    private static string FormatFov(VideoAnalysis analysis)
+    {
+        string? classification = analysis.FovClassification?.ToLowerInvariant() switch
+        {
+            "narrow" => "좁음",
+            "medium" => "보통",
+            "wide" => "넓음",
+            _ => analysis.FovClassification
+        };
+        if (analysis.FovDegrees is double degrees)
+            return string.IsNullOrWhiteSpace(classification) ? $"{degrees:0}°" : $"{degrees:0}° · {classification}";
+        return string.IsNullOrWhiteSpace(classification) ? "미판별" : classification;
     }
 
     private Control BuildTimelineCard(VideoAnalysis analysis)
@@ -316,17 +331,22 @@ internal sealed class AnalysisForm : Form
     private Control BuildActions(VideoAnalysis analysis)
     {
         var openButton = ActionButton("영상 파일 열기", primary: false);
-        openButton.Enabled = File.Exists(analysis.FilePath);
-        openButton.Click += (_, _) =>
-        {
-            try { Process.Start(new ProcessStartInfo(analysis.FilePath) { UseShellExecute = true }); }
-            catch (Exception ex) { MessageBox.Show(this, $"영상 파일을 열지 못했습니다.\n\n{ex.Message}", "파일 열기 실패", MessageBoxButtons.OK, MessageBoxIcon.Error); }
-        };
+        openButton.Enabled = IsVideoPath(analysis.FilePath);
+        openButton.Click += (_, _) => OpenVideo(this, analysis.FilePath);
+
+        var looksButton = ActionButton($"둘러보기 구간 ({analysis.LookSegments.Count})", primary: false);
+        looksButton.Enabled = analysis.LookSegments.Count > 0;
+        looksButton.Click += (_, _) => ShowLookSegments(analysis.LookSegments, analysis.LookClipExportError);
 
         var exportButton = ActionButton("마우스 속도 그래프 영상 만들기", primary: true);
         exportButton.Enabled = analysis.MouseSpeedSampleCount > 0;
         exportButton.Click += async (_, _) =>
         {
+            if (!File.Exists(analysis.FilePath))
+            {
+                MessageBox.Show(this, "원본 영상 파일을 찾지 못했습니다.", "영상 파일 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             using var dialog = new SaveFileDialog
             {
                 Filter = "MP4 동영상 (*.mp4)|*.mp4",
@@ -360,7 +380,7 @@ internal sealed class AnalysisForm : Form
             exportButton.Text = "그래프 영상 만드는 중…";
             try
             {
-                await Task.Run(() => MouseSpeedVideoExporter.Export(analysis.FilePath, dialog.FileName, speeds));
+                await Task.Run(() => MouseSpeedVideoExporter.Export(analysis.FilePath, dialog.FileName, speeds, speedUnit: analysis.MouseSpeedUnit));
                 MessageBox.Show(this, $"속도 그래프 영상을 저장했습니다.\n\n{dialog.FileName}", "완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
@@ -397,9 +417,84 @@ internal sealed class AnalysisForm : Form
             Margin = Padding.Empty
         };
         buttons.Controls.Add(openButton);
+        buttons.Controls.Add(looksButton);
         buttons.Controls.Add(exportButton);
         actionLayout.Controls.Add(buttons, 1, 0);
         return actionLayout;
+    }
+
+    private void ShowLookSegments(IReadOnlyList<LookSegment> segments, string? clipExportError)
+    {
+        using var dialog = new Form
+        {
+            Text = "좌우 둘러보기 구간",
+            ClientSize = new Size(540, 310),
+            StartPosition = FormStartPosition.CenterParent,
+            BackColor = AnalysisTheme.Surface,
+            ForeColor = AnalysisTheme.Text,
+            Font = Font,
+            Padding = new Padding(12),
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false
+        };
+        var list = new ListBox { Dock = DockStyle.Fill, BackColor = AnalysisTheme.Inset, ForeColor = AnalysisTheme.Text };
+        foreach (LookSegment segment in segments)
+        {
+            string direction = segment.Direction switch
+            {
+                "left" => "왼쪽",
+                "right" => "오른쪽",
+                "left-right" => "좌우",
+                _ => segment.Direction
+            };
+            string clipStatus = segment.ClipPath is null ? "   ·   클립 없음" : "";
+            list.Items.Add($"{FormatPreciseTime(segment.StartSeconds)} ~ {FormatPreciseTime(segment.EndSeconds)}   ·   {direction}{clipStatus}");
+        }
+
+        var playButton = ActionButton("클립 열기", primary: true);
+        void PlayClip()
+        {
+            if (list.SelectedIndex >= 0 && segments[list.SelectedIndex].ClipPath is string path)
+                OpenVideo(dialog, path);
+        }
+        playButton.Click += (_, _) => PlayClip();
+        list.DoubleClick += (_, _) => PlayClip();
+        list.SelectedIndexChanged += (_, _) => playButton.Enabled = list.SelectedIndex >= 0 && IsVideoPath(segments[list.SelectedIndex].ClipPath);
+        list.SelectedIndex = 0;
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
+        actions.Controls.Add(playButton);
+        dialog.AcceptButton = playButton;
+        dialog.Controls.Add(list);
+        dialog.Controls.Add(actions);
+        if (!string.IsNullOrWhiteSpace(clipExportError))
+        {
+            var errorLabel = new Label
+            {
+                Text = "일부 클립을 저장하지 못했습니다.",
+                ForeColor = AnalysisTheme.Warning,
+                Dock = DockStyle.Top,
+                Height = 25
+            };
+            analysisToolTip.SetToolTip(errorLabel, clipExportError);
+            dialog.Controls.Add(errorLabel);
+        }
+        dialog.ShowDialog(this);
+    }
+
+    private static bool IsVideoPath(string? path) => path is not null && Path.IsPathFullyQualified(path) &&
+        Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".avi" or ".mov" or ".mkv";
+
+    private static void OpenVideo(IWin32Window owner, string path)
+    {
+        if (!IsVideoPath(path)) return;
+        if (!File.Exists(path))
+        {
+            MessageBox.Show(owner, "영상 파일을 찾지 못했습니다.", "영상 파일 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        try { using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch (Exception error) { MessageBox.Show(owner, $"영상 파일을 열지 못했습니다.\n\n{error.Message}", "파일 열기 실패", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
     private static AnalysisCard NewCard(Padding padding) => new()

@@ -91,9 +91,6 @@ public sealed partial class MainForm
         pages[1] = recordingPage;
         pages[2] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false, Padding = new Padding(14) };
         pages[3] = dataPage;
-        var autoCard = NewCard(430, 160);
-        autoCard.Controls.Add(autoFitModuleHost);
-        pages[2].Controls.Add(autoCard);
         foreach (var page in pages) drawer.Controls.Add(page);
     }
 
@@ -167,21 +164,38 @@ public sealed partial class MainForm
 
     private void BuildDataPage()
     {
-        var content = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent };
-        content.Controls.Add(SectionTitle("데이터"));
-        var card = NewCard(430, 220);
-        card.Controls.Add(CardTitle("로컬 파일"));
+        var content = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Color.Transparent };
+        var analysisCard = NewCard(430, 140);
         var analyze = QuietButton("기존 영상 분석");
-        analyze.Location = new Point(16, 52);
-        analyze.Click += (_, _) => recorder.AnalyzeExistingVideo();
+        analyze.Location = new Point(16, 45);
+        analyze.Click += async (_, _) => await recorder.AnalyzeVideoFromDialogAsync(drawerPopup);
+        var openAnalysis = QuietButton("분석 결과 JSON 열기");
+        openAnalysis.Location = new Point(194, 45);
+        openAnalysis.Click += async (_, _) => await recorder.OpenSavedAnalysisAsync(drawerPopup);
+        var saveAnalysis = QuietButton("최근 분석 결과 JSON 저장");
+        saveAnalysis.Location = new Point(16, 88);
+        saveAnalysis.Click += async (_, _) => await recorder.SaveLatestAnalysisAsync(drawerPopup);
+        analysisCard.Controls.AddRange([CardTitle("영상 분석"), analyze, openAnalysis, saveAnalysis]);
+
+        var settingsCard = NewCard(430, 101);
+        var saveSettings = QuietButton("현재 설정 JSON 저장");
+        saveSettings.Location = new Point(16, 45);
+        saveSettings.Click += (_, _) => SaveCurrentSettings();
+        var loadSettings = QuietButton("설정 JSON 불러오기");
+        loadSettings.Location = new Point(206, 45);
+        loadSettings.Click += (_, _) => LoadCurrentSettings();
+        settingsCard.Controls.AddRange([CardTitle("보정 설정"), saveSettings, loadSettings]);
+
+        var foldersCard = NewCard(430, 101);
         var dataFolder = QuietButton("개인정보 데이터 폴더 열기");
-        dataFolder.Location = new Point(16, 98);
+        dataFolder.Location = new Point(16, 45);
         dataFolder.Click += OpenDataFolder;
         var videoFolder = QuietButton("테스트 영상 폴더 열기");
-        videoFolder.Location = new Point(16, 144);
+        videoFolder.Location = new Point(226, 45);
         videoFolder.Click += OpenVideoFolder;
-        card.Controls.AddRange([analyze, dataFolder, videoFolder]);
-        content.Controls.Add(card);
+        foldersCard.Controls.AddRange([CardTitle("로컬 폴더"), dataFolder, videoFolder]);
+
+        content.Controls.AddRange([analysisCard, settingsCard, foldersCard]);
         dataPage.Controls.Add(content);
     }
 

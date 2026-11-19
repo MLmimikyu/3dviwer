@@ -1,6 +1,6 @@
 namespace WindowRecorder;
 
-internal sealed record AnalysisSample(
+public sealed record AnalysisSample(
     double TimeSeconds,
     double Risk,
     double Movement,
@@ -17,14 +17,22 @@ internal sealed record AnalysisSample(
     double? ScreenLagMilliseconds = null,
     double RepeatedMotionScore = 0);
 
-internal sealed record RiskSegment(double StartSeconds, double EndSeconds, double PeakRisk);
+public sealed record RiskSegment(double StartSeconds, double EndSeconds, double PeakRisk);
 
-internal sealed record VideoAnalysis(
+public sealed record LookSegment(double StartSeconds, double EndSeconds, string Direction, string? ClipPath);
+
+public sealed record VideoAnalysis(
     string FilePath,
     double DurationSeconds,
     IReadOnlyList<AnalysisSample> Samples,
     IReadOnlyList<RiskSegment> RiskSegments)
 {
+    public IReadOnlyList<LookSegment> LookSegments { get; init; } = Array.Empty<LookSegment>();
+    public string? LookClipExportError { get; init; }
+    public double? FovDegrees { get; init; }
+    public string? FovClassification { get; init; }
+    public string MouseSpeedUnit { get; init; } = "px/s";
+
     public double AverageBrightness => Mean(Samples.Select(x => x.Brightness));
     public double BrightnessVariance => Variance(Samples.Select(x => x.Brightness));
     public double AverageBlue => Mean(Samples.Select(x => x.Blue));

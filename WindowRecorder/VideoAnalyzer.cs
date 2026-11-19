@@ -7,10 +7,14 @@ internal static class VideoAnalyzer
 {
     private const double SamplesPerSecond = 10.0;
 
-    public static Task<VideoAnalysis> AnalyzeAsync(string path, IReadOnlyList<double>? inputEvents = null, IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = null, IProgress<int>? progress = null, CancellationToken cancellationToken = default) =>
-        Task.Run(() => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken), cancellationToken);
+    public static Task<VideoAnalysis> AnalyzeAsync(string path, IReadOnlyList<double>? inputEvents = null,
+        IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = null, IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default, RecordingLookInput? lookInput = null) =>
+        Task.Run(() => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken, lookInput), cancellationToken);
 
-    private static VideoAnalysis Analyze(string path, IReadOnlyList<double>? inputEvents, IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, IProgress<int>? progress, CancellationToken cancellationToken)
+    private static VideoAnalysis Analyze(string path, IReadOnlyList<double>? inputEvents,
+        IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, IProgress<int>? progress,
+        CancellationToken cancellationToken, RecordingLookInput? lookInput)
     {
         using var capture = new VideoCapture(path);
         if (!capture.IsOpened()) throw new InvalidOperationException("MP4 파일을 열 수 없습니다.");
@@ -23,6 +27,12 @@ internal static class VideoAnalyzer
         double sampleDelta = frameStep / fps;
 
         var samples = new List<AnalysisSample>();
+        var lookDetector = lookInput is null ? null : new LookSegmentDetector(lookInput);
+        var orderedSpeeds = lookDetector is null
+            ? mouseSpeeds?.OrderBy(sample => sample.Time).DistinctBy(sample => sample.Time).ToArray()
+            : null;
+        int speedIndex = 0;
+        int scanProgressLimit = lookDetector is null ? 100 : 90;
         using var frame = new Mat();
         using var resized = new Mat();
         Mat? previousGray = null;
@@ -46,16 +56,20 @@ internal static class VideoAnalyzer
                 double brightness = MeasureBrightness(frame);
                 double time = (index - 1) / fps;
                 Scalar bgr = Cv2.Mean(resized);
-                double? mouseSpeed = mouseSpeeds is { Count: > 0 }
-                    ? mouseSpeeds.MinBy(x => Math.Abs(x.Time - time)).Speed
-                    : null;
-
                 if (previousGray is not null)
                 {
                     using var difference = new Mat();
                     Cv2.Absdiff(previousGray, gray, difference);
                     double visualDifference = Cv2.Mean(difference).Val0;
-                    var motion = MeasureMotion(previousGray, gray, sampleDelta);
+                    var motion = MeasureMotion(previousGray, gray);
+                    double? mouseSpeed = lookDetector?.AddFrame(time, sampleDelta, motion.PanX, motion.PanY, gray.Width);
+                    if (orderedSpeeds is { Length: > 0 })
+                    {
+                        while (speedIndex + 1 < orderedSpeeds.Length &&
+                               Math.Abs(orderedSpeeds[speedIndex + 1].Time - time) < Math.Abs(orderedSpeeds[speedIndex].Time - time))
+                            speedIndex++;
+                        mouseSpeed = orderedSpeeds[speedIndex].Speed;
+                    }
                     double diagonal = Math.Sqrt(gray.Width * gray.Width + gray.Height * gray.Height);
                     double movement = 100.0 * Math.Sqrt(motion.Vx * motion.Vx + motion.Vy * motion.Vy) / diagonal / sampleDelta;
                     double rotation = Math.Abs(motion.RotationDegrees) / sampleDelta;
@@ -82,7 +96,8 @@ internal static class VideoAnalyzer
                 previousGray?.Dispose();
                 previousGray = gray.Clone();
                 previousBrightness = brightness;
-                if (frameCount > 0) progress?.Report((int)Math.Clamp(index * 100 / frameCount, 0, 100));
+                if (frameCount > 0)
+                    progress?.Report((int)Math.Clamp(index * scanProgressLimit / frameCount, 0, scanProgressLimit));
             }
         }
         finally
@@ -93,8 +108,15 @@ internal static class VideoAnalyzer
         ApplyScreenLagRisk(samples, sampleDelta);
         ApplyInputLagRisk(samples, inputEvents);
         ApplyTemporalExposureRisk(samples);
+        IReadOnlyList<LookSegment> lookSegments = lookDetector?.Complete() ?? Array.Empty<LookSegment>();
+        lookSegments = LookClipExporter.Export(capture, path, fps, lookSegments, progress, cancellationToken, out string? clipExportError);
         progress?.Report(100);
-        return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration));
+        return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration))
+        {
+            LookSegments = lookSegments,
+            LookClipExportError = clipExportError,
+            MouseSpeedUnit = lookInput?.UsesRawMouseInput == true ? "counts/s" : "px/s"
+        };
     }
 
     private static double MeasureBrightness(Mat bgrFrame)
@@ -116,10 +138,10 @@ internal static class VideoAnalyzer
         return BrightnessMetrics.TrimmedMean(luminances);
     }
 
-    private static (double Vx, double Vy, double RotationDegrees) MeasureMotion(Mat previous, Mat current, double delta)
+    private static (double Vx, double Vy, double RotationDegrees, double PanX, double PanY) MeasureMotion(Mat previous, Mat current)
     {
         Point2f[] points = Cv2.GoodFeaturesToTrack(previous, 250, 0.01, 8, null!, 3, false, 0.04);
-        if (points.Length < 8) return (0, 0, 0);
+        if (points.Length < 8) return default;
 
         Point2f[] nextPoints = Array.Empty<Point2f>();
         Cv2.CalcOpticalFlowPyrLK(
@@ -138,16 +160,25 @@ internal static class VideoAnalyzer
             from.Add(points[i]);
             to.Add(nextPoints[i]);
         }
-        if (from.Count < 6) return (0, 0, 0);
+        if (from.Count < 6) return default;
 
         using var fromInput = InputArray.Create(from.ToArray());
         using var toInput = InputArray.Create(to.ToArray());
         using var transform = Cv2.EstimateAffinePartial2D(fromInput, toInput, null, RobustEstimationAlgorithms.RANSAC);
-        if (transform is null || transform.Empty()) return (MedianDelta(from, to, true), MedianDelta(from, to, false), 0);
+        if (transform is null || transform.Empty())
+        {
+            double medianX = MedianDelta(from, to, true);
+            double medianY = MedianDelta(from, to, false);
+            return (medianX, medianY, 0, medianX, medianY);
+        }
         double vx = transform.At<double>(0, 2);
         double vy = transform.At<double>(1, 2);
         double rotation = Math.Atan2(transform.At<double>(1, 0), transform.At<double>(0, 0)) * 180.0 / Math.PI;
-        return (vx, vy, rotation);
+        double centerX = current.Width / 2.0;
+        double centerY = current.Height / 2.0;
+        double panX = vx + (transform.At<double>(0, 0) - 1) * centerX + transform.At<double>(0, 1) * centerY;
+        double panY = vy + transform.At<double>(1, 0) * centerX + (transform.At<double>(1, 1) - 1) * centerY;
+        return (vx, vy, rotation, panX, panY);
     }
 
     private static double MedianDelta(List<Point2f> from, List<Point2f> to, bool xAxis)

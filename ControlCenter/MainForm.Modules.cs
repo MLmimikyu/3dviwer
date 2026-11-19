@@ -53,6 +53,7 @@ public sealed partial class MainForm
 
     private void PopulatePlugin(string id, Panel host, string title, string description)
     {
+        if (id == "fov") fovValueLabel = null;
         foreach (Control old in host.Controls.Cast<Control>().ToArray())
         {
             host.Controls.Remove(old);
@@ -65,6 +66,8 @@ public sealed partial class MainForm
         {
             try
             {
+                if (id == "fov" && module is IControlCenterFovSettings fov)
+                    fov.ApplyFovSettings(target.Handle, fovDegrees, fovClassification);
                 var view = module.CreateView(new ControlCenterModuleContext(target.Handle));
                 view.Dock = DockStyle.Fill;
                 view.AccessibleName = module.DisplayName;
@@ -84,7 +87,13 @@ public sealed partial class MainForm
         }
         var status = new Label { Text = statusText, AutoSize = true, ForeColor = statusText.StartsWith("모듈", StringComparison.Ordinal) ? Color.FromArgb(255, 145, 125) : Accent, Font = new Font(UiFont, 10F, FontStyle.Bold), Location = new Point(14, 13) };
         var titleLabel = new Label { Text = title, AutoSize = true, ForeColor = TextMain, Font = new Font(UiFont, 12F, FontStyle.Bold), Location = new Point(14, 38) };
-        var details = new Label { Text = detailsText, AutoSize = true, MaximumSize = new Size(405, 0), ForeColor = TextMuted, Font = new Font(UiFont, 10F), Location = new Point(14, 70) };
+        var details = new Label { Text = detailsText, AutoSize = true, MaximumSize = new Size(375, 0), ForeColor = TextMuted, Font = new Font(UiFont, 10F), Location = new Point(14, 64) };
+        if (id == "fov" && statusText == "미완성 · 개발 예정")
+        {
+            status.Text = "모델 연결 대기";
+            details.Text = $"분석 FOV  {FormatFov()}";
+            fovValueLabel = details;
+        }
         host.Controls.AddRange([status, titleLabel, details]);
     }
 
@@ -92,6 +101,8 @@ public sealed partial class MainForm
     {
         const string description = "미완성 기능입니다. 담당 개발자가 구현한 뒤 이 영역에 연결됩니다.";
         PopulatePlugin("fov", fovModuleHost, "FOV 보정", description);
-        PopulatePlugin("auto-fit", autoFitModuleHost, "자동맞춤", description);
+        autoFitModuleCard.Visible = modules.ContainsKey("auto-fit") && targetPicker.SelectedItem is WindowChoice;
+        if (modules.ContainsKey("auto-fit"))
+            PopulatePlugin("auto-fit", autoFitModuleHost, "자동맞춤 모듈", description);
     }
 }

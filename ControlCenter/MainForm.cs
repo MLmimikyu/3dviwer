@@ -27,6 +27,7 @@ public sealed partial class MainForm : Form
     private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = false, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
     private readonly List<AccordionSection> integratedSections = new();
     private readonly Panel fovModuleHost = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+    private readonly Panel autoFitModuleCard = NewCard(430, 160);
     private readonly Panel autoFitModuleHost = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
     private readonly Panel recordingPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14), Visible = false };
     private readonly Panel dataPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14), Visible = false };
@@ -35,14 +36,14 @@ public sealed partial class MainForm : Form
     private readonly CalmFilter.MainForm calm = new() { IntegratedMode = true };
     private readonly MouseSmootherWindows.MainForm mouse = new() { IntegratedMode = true };
     private readonly TrackBar brightnessStrength = new() { Minimum = 0, Maximum = 100, Value = 55, TickFrequency = 100, TickStyle = TickStyle.BottomRight, Width = 230, Height = 45, BackColor = Card };
-    private readonly NumericUpDown darkThreshold = new() { Minimum = 20, Maximum = 140, Value = 75, Width = 82, Font = BodyFont, BackColor = MainPanelSurface, ForeColor = TextMain, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Center };
+    private readonly NumericUpDown darkThreshold = new() { Minimum = CorrectionSettings.MinBrightness, Maximum = CorrectionSettings.MaxBrightness, Value = 75, Width = 82, Font = BodyFont, BackColor = MainPanelSurface, ForeColor = TextMain, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Center };
     private readonly Button colorModeButton = new() { Width = 240, Height = 30, FlatStyle = FlatStyle.Flat, Font = BodyFont, BackColor = Card, ForeColor = TextMain, Text = "자동 균형", TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 28, 0), Cursor = Cursors.Hand, UseVisualStyleBackColor = false };
     private readonly ContextMenuStrip colorModeMenu = new() { BackColor = Card, ForeColor = TextMain, Font = BodyFont, ShowImageMargin = false };
     private int colorModeIndex;
     private readonly CheckBox referencePoint = new() { Text = "중앙 기준점 표시", Checked = true, AutoSize = true, ForeColor = TextMain, BackColor = Color.Transparent, Font = BodyFont };
     private readonly Button colorFilterButton;
-    private readonly TrackBar mouseSpeedSlider = new() { Minimum = 50, Maximum = 20000, Value = 5000, TickFrequency = 19950, TickStyle = TickStyle.BottomRight, Width = 230, Height = 45, BackColor = Card };
-    private readonly TrackBar mouseSensitivitySlider = new() { Minimum = 10, Maximum = 300, Value = 100, TickFrequency = 290, TickStyle = TickStyle.BottomRight, Width = 230, Height = 45, BackColor = Card };
+    private readonly TrackBar mouseSpeedSlider = new() { Minimum = CorrectionSettings.MinMouseSpeed, Maximum = CorrectionSettings.MaxMouseSpeed, Value = 5000, TickFrequency = 19950, TickStyle = TickStyle.BottomRight, Width = 230, Height = 45, BackColor = Card };
+    private readonly TrackBar mouseSensitivitySlider = new() { Minimum = CorrectionSettings.MinMouseSensitivity, Maximum = CorrectionSettings.MaxMouseSensitivity, Value = 100, TickFrequency = 290, TickStyle = TickStyle.BottomRight, Width = 230, Height = 45, BackColor = Card };
     private readonly Label mouseSpeedValue = new() { AutoSize = true, ForeColor = Accent, Font = BodyFont };
     private readonly TrackBar mouseSmoothing = new() { Minimum = 0, Maximum = 100, Value = 0, TickFrequency = 100, TickStyle = TickStyle.BottomRight, Width = 230, Height = 45, BackColor = Card };
     private readonly Button mouseToggleButton;
@@ -110,6 +111,7 @@ public sealed partial class MainForm : Form
         BuildDrawerPages();
         BuildIntegratedPage();
         BuildRecordingPage();
+        BuildAutoFitPage();
         BuildDataPage();
         LoadModules();
         PopulatePluginViews();
@@ -120,6 +122,7 @@ public sealed partial class MainForm : Form
         Controls.Add(backendHost);
         backendHost.SendToBack();
         calm.RequireSharedWindow();
+        mouse.RawMouseMoved += recorder.RecordRelativeMouseMove;
 
         colorCorrection = new(() => calm.IsFilterEnabled, calm.SetFilterEnabled);
         mouseCorrection = new(() => mouse.IsActive, mouse.SetCorrectionActive);
@@ -141,11 +144,17 @@ public sealed partial class MainForm : Form
             colorCorrection.SetEnabled(!colorCorrection.IsEnabled);
             UpdateFilterButton();
         };
-        mouseSpeedSlider.ValueChanged += (_, _) => mouse.SetMaximumSpeed(mouseSpeedSlider.Value);
-        mouseSensitivitySlider.ValueChanged += (_, _) => mouse.SetSensitivity(mouseSensitivitySlider.Value);
+        mouseSpeedSlider.ValueChanged += (_, _) =>
+        {
+            if (!applyingCorrectionSettings) mouse.SetMaximumSpeed(mouseSpeedSlider.Value);
+        };
+        mouseSensitivitySlider.ValueChanged += (_, _) =>
+        {
+            if (!applyingCorrectionSettings) mouse.SetSensitivity(mouseSensitivitySlider.Value);
+        };
         mouseSmoothing.ValueChanged += (_, _) =>
         {
-            mouse.SetSmoothing(mouseSmoothing.Value);
+            if (!applyingCorrectionSettings) mouse.SetSmoothing(mouseSmoothing.Value);
         };
         mouseToggleButton.Click += (_, _) =>
         {
@@ -170,9 +179,7 @@ public sealed partial class MainForm : Form
             mouse.CreateControl();
             RefreshTargets();
             ApplyColorSettings();
-            mouse.SetMaximumSpeed(mouseSpeedSlider.Value);
-            mouse.SetSensitivity(mouseSensitivitySlider.Value);
-            mouse.SetSmoothing(mouseSmoothing.Value);
+            ApplyMouseSettings();
         };
         Activated += (_, _) =>
         {
@@ -205,13 +212,13 @@ public sealed partial class MainForm : Form
 
     private void ConfigureColorModePicker()
     {
-        string[] colorModes = ["자동 균형", "어두운 장면 밝힘", "블루라이트 감소", "따뜻한 색상 고정"];
+        var colorModes = CalmFilter.ColorFilterModes.Names;
         colorModeMenu.MinimumSize = new Size(colorModeButton.Width, 0);
         colorModeMenu.Renderer = new ColorModeMenuRenderer();
         colorModeMenu.Opening += (_, _) =>
         {
             colorModeMenu.Items.Clear();
-            for (int i = 0; i < colorModes.Length; i++)
+            for (int i = 0; i < colorModes.Count; i++)
             {
                 if (i == colorModeIndex) continue;
                 int selectedIndex = i;
@@ -269,7 +276,8 @@ public sealed partial class MainForm : Form
             SetFeatureTabsEnabled(false);
             correctionToggle.Enabled = false;
             SetAllCorrections(false);
-            if (drawerOpen && selectedTab < 3) CollapseDrawer();
+            if (drawerOpen && selectedTab < 2) CollapseDrawer();
+            PopulatePluginViews();
             return;
         }
 
@@ -313,7 +321,7 @@ public sealed partial class MainForm : Form
 
     private void SetFeatureTabsEnabled(bool enabled)
     {
-        foreach (Button tab in tabs.Take(3))
+        foreach (Button tab in tabs.Take(2))
         {
             // Keep the native button enabled so Windows does not replace its bright text with disabled gray.
             // OpenTab still ignores feature tabs until a target window has been selected.
@@ -325,7 +333,11 @@ public sealed partial class MainForm : Form
         }
     }
 
-    private void ApplyColorSettings() => calm.SetIntegratedOptions(brightnessStrength.Value, (int)darkThreshold.Value, colorModeIndex, referencePoint.Checked);
+    private void ApplyColorSettings()
+    {
+        if (applyingCorrectionSettings) return;
+        calm.SetIntegratedOptions(brightnessStrength.Value, (int)darkThreshold.Value, colorModeIndex, referencePoint.Checked);
+    }
 
     private void UpdateFilterButton() =>
         UpdateCorrectionButton(colorFilterButton, colorCorrection.IsEnabled, "보정 켜기", "보정 끄기");
@@ -351,7 +363,7 @@ public sealed partial class MainForm : Form
         UpdateMouseButton();
         UpdateCorrectionToggle();
         recordStatus.Text = recorder.RecordingStatus;
-        recordStart.Enabled = !recorder.IsRecording;
+        recordStart.Enabled = !recorder.IsRecording && !recorder.IsAnalyzing;
         recordPause.Enabled = recorder.IsRecording;
         recordStop.Enabled = recorder.IsRecording;
         recordPause.Text = recorder.IsPaused ? "계속" : "일시정지";
@@ -361,37 +373,33 @@ public sealed partial class MainForm : Form
 
     private void OpenDataFolder(object? sender, EventArgs e)
     {
-        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MotionSicknessDetector");
-        Directory.CreateDirectory(path);
-        OpenFolder(path);
+        RunSettingsAction("폴더 열기", () =>
+        {
+            Directory.CreateDirectory(DataDirectory);
+            OpenFolder(DataDirectory);
+        });
     }
 
     private void OpenVideoFolder(object? sender, EventArgs e)
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "WindowRecorder", "WindowRecorder.csproj"))) directory = directory.Parent;
-        string? path = directory is null ? null : Path.Combine(directory.FullName, "test-videos");
-        if (path is null || !Directory.Exists(path))
+        RunSettingsAction("폴더 열기", () =>
         {
-            MessageBox.Show(this, "테스트 영상 폴더를 찾을 수 없습니다.", "폴더 열기", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-        OpenFolder(path);
+            for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            {
+                string path = Path.Combine(directory.FullName, "test-videos");
+                if (!Directory.Exists(path)) continue;
+                OpenFolder(path);
+                return;
+            }
+            MessageBox.Show(drawerPopup, "테스트 영상 폴더를 찾을 수 없습니다.", "폴더 열기", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        });
     }
 
-    private void OpenFolder(string path)
+    private static void OpenFolder(string path)
     {
-        try
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path)
         {
-            TopMost = false;
-            WindowState = FormWindowState.Minimized;
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            WindowState = FormWindowState.Normal;
-            TopMost = true;
-            MessageBox.Show(this, $"폴더를 열지 못했습니다.\n{ex.Message}", "폴더 열기", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
+            UseShellExecute = true, Verb = "open"
+        });
     }
 }

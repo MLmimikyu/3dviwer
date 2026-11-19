@@ -1,39 +1,46 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using MotionSickness.Common;
 
 namespace WindowRecorder;
 
-internal sealed class InputEventMonitor : IDisposable
+internal sealed class InputEventMonitor(IntPtr targetWindow, bool externalRawInput) : IDisposable
 {
     private const int WhKeyboardLl = 13;
     private const int WhMouseLl = 14;
     private const int WmKeyDown = 0x0100;
+    private const int WmKeyUp = 0x0101;
     private const int WmSysKeyDown = 0x0104;
+    private const int WmSysKeyUp = 0x0105;
     private const int WmMouseMove = 0x0200;
     private const int WmLButtonDown = 0x0201;
     private const int WmRButtonDown = 0x0204;
+    private const uint MouseInjected = 0x00000001;
+    internal const double MouseSampleSeconds = 0.04;
 
+    // Store only whether a movement key was held, without persisting key identities.
+    private static readonly int[] MovementKeys = [0x57, 0x41, 0x53, 0x44, 0x20, 0x25, 0x26, 0x27, 0x28];
     private readonly Stopwatch clock = new();
     private readonly List<double> events = new();
-    private readonly List<(double Time, double Speed)> mouseSpeeds = new();
-    private readonly object sync = new();
-    private readonly HookProc keyboardProc;
-    private readonly HookProc mouseProc;
+    private readonly List<MouseMovement> mouseMoves = new();
+    private readonly List<MovementInterval> movementIntervals = new();
+    private readonly HashSet<int> heldMovementKeys = new();
+    private HookProc? keyboardProc;
+    private HookProc? mouseProc;
+    private RawMouseInputListener? rawInputListener;
     private IntPtr keyboardHook;
     private IntPtr mouseHook;
+    private bool usesRawInput;
+    private double? movementStart;
     private double lastMouseEvent = -1;
-    private double lastMousePointTime = -1;
-    private Point lastMousePoint;
-
-    public InputEventMonitor()
-    {
-        keyboardProc = KeyboardCallback;
-        mouseProc = MouseCallback;
-    }
+    private Point? lastMousePoint;
+    private long bucketIndex = -1;
+    private MouseMovement mouseBucket;
 
     public void Start()
     {
-        clock.Restart();
+        keyboardProc = KeyboardCallback;
+        mouseProc = MouseCallback;
         IntPtr module = GetModuleHandle(null);
         keyboardHook = SetWindowsHookEx(WhKeyboardLl, keyboardProc, module, 0);
         mouseHook = SetWindowsHookEx(WhMouseLl, mouseProc, module, 0);
@@ -42,80 +49,152 @@ internal sealed class InputEventMonitor : IDisposable
             Dispose();
             throw new InvalidOperationException("입력 시각 측정을 시작하지 못했습니다.");
         }
+        if (!externalRawInput)
+        {
+            try { rawInputListener = new RawMouseInputListener(RecordRelativeMouseMove); }
+            catch (InvalidOperationException) { }
+        }
+        usesRawInput = externalRawInput || rawInputListener is not null;
+        Resume();
+    }
+
+    public void Pause()
+    {
+        clock.Stop();
+        EndMovement(clock.Elapsed.TotalSeconds);
+        heldMovementKeys.Clear();
+        lastMousePoint = null;
+    }
+
+    public void Resume()
+    {
+        double time = clock.Elapsed.TotalSeconds;
+        if (IsTargetForeground())
+        {
+            foreach (int key in MovementKeys)
+            {
+                if ((GetAsyncKeyState(key) & 0x8000) != 0) heldMovementKeys.Add(key);
+            }
+            if (heldMovementKeys.Count > 0) movementStart = time;
+        }
+        clock.Start();
     }
 
     public IReadOnlyList<double> Stop()
     {
-        clock.Stop();
+        Pause();
+        FlushMouseBucket();
         RemoveHooks();
-        lock (sync) return events.ToArray();
+        return events.ToArray();
     }
 
-    public IReadOnlyList<(double Time, double Speed)> GetMouseSpeeds()
+    public IReadOnlyList<(double Time, double Speed)> GetMouseSpeeds() =>
+        mouseMoves.Select(move => (move.TimeSeconds, move.Distance / MouseSampleSeconds)).ToArray();
+
+    public RecordingLookInput GetLookInput() =>
+        new(usesRawInput, mouseMoves.ToArray(), movementIntervals.ToArray());
+
+    public void RecordRelativeMouseMove(int dx, int dy)
     {
-        lock (sync) return mouseSpeeds.ToArray();
+        if (clock.IsRunning && usesRawInput && IsTargetForeground())
+            RecordMovement(dx, dy, clock.Elapsed.TotalSeconds);
     }
 
     private IntPtr KeyboardCallback(int code, IntPtr wParam, IntPtr lParam)
     {
-        if (code >= 0 && (wParam.ToInt32() == WmKeyDown || wParam.ToInt32() == WmSysKeyDown))
+        if (code >= 0 && clock.IsRunning)
         {
             int key = Marshal.ReadInt32(lParam);
-            if (IsMovementKey(key)) AddEvent();
+            if (Array.IndexOf(MovementKeys, key) >= 0)
+            {
+                int message = wParam.ToInt32();
+                double time = clock.Elapsed.TotalSeconds;
+                if ((message is WmKeyDown or WmSysKeyDown) && IsTargetForeground())
+                {
+                    if (heldMovementKeys.Add(key)) movementStart ??= time;
+                    AddEvent(time);
+                }
+                else if ((message is WmKeyUp or WmSysKeyUp) && heldMovementKeys.Remove(key) && heldMovementKeys.Count == 0)
+                {
+                    EndMovement(time);
+                }
+            }
         }
         return CallNextHookEx(keyboardHook, code, wParam, lParam);
     }
 
     private IntPtr MouseCallback(int code, IntPtr wParam, IntPtr lParam)
     {
-        if (code >= 0)
+        if (code >= 0 && clock.IsRunning && IsTargetForeground())
         {
             int message = wParam.ToInt32();
             if (message is WmLButtonDown or WmRButtonDown)
             {
-                AddEvent();
+                AddEvent(clock.Elapsed.TotalSeconds);
             }
-            else if (message == WmMouseMove)
+            else if (!usesRawInput && message == WmMouseMove)
             {
                 var data = Marshal.PtrToStructure<MouseHookData>(lParam);
-                double now = clock.Elapsed.TotalSeconds;
-                int distance = Math.Abs(data.Point.X - lastMousePoint.X) + Math.Abs(data.Point.Y - lastMousePoint.Y);
-                double elapsed = now - lastMousePointTime;
-                if (lastMousePointTime >= 0 && elapsed > 0 && distance > 0)
+                if ((data.Flags & MouseInjected) == 0)
                 {
-                    double dx = data.Point.X - lastMousePoint.X;
-                    double dy = data.Point.Y - lastMousePoint.Y;
-                    double speed = Math.Sqrt(dx * dx + dy * dy) / elapsed;
-                    lock (sync) mouseSpeeds.Add((now, speed));
+                    if (lastMousePoint is Point last)
+                        RecordMovement(data.Point.X - last.X, data.Point.Y - last.Y, clock.Elapsed.TotalSeconds);
+                    lastMousePoint = data.Point;
                 }
-                if (distance >= 5 && now - lastMouseEvent >= 0.12)
-                {
-                    AddEvent();
-                    lastMouseEvent = now;
-                }
-                lastMousePoint = data.Point;
-                lastMousePointTime = now;
             }
+        }
+        else
+        {
+            lastMousePoint = null;
         }
         return CallNextHookEx(mouseHook, code, wParam, lParam);
     }
 
-    private void AddEvent()
+    private void RecordMovement(int dx, int dy, double time)
     {
-        double time = clock.Elapsed.TotalSeconds;
-        lock (sync)
+        if (dx == 0 && dy == 0) return;
+        long index = (long)(time / MouseSampleSeconds);
+        if (index != bucketIndex)
         {
-            if (events.Count == 0 || time - events[^1] >= 0.08) events.Add(time);
+            FlushMouseBucket();
+            bucketIndex = index;
+        }
+        double horizontal = Math.Abs((double)dx);
+        double vertical = Math.Abs((double)dy);
+        mouseBucket = new MouseMovement(time, mouseBucket.DeltaX + dx, mouseBucket.DeltaY + dy,
+            mouseBucket.HorizontalDistance + horizontal, mouseBucket.VerticalDistance + vertical,
+            mouseBucket.Distance + Math.Sqrt(horizontal * horizontal + vertical * vertical));
+        if (mouseBucket.Distance >= 5 && time - lastMouseEvent >= 0.12)
+        {
+            AddEvent(time);
+            lastMouseEvent = time;
         }
     }
 
-    private static bool IsMovementKey(int key) => key is
-        0x57 or 0x41 or 0x53 or 0x44 or // W A S D
-        0x20 or                         // Space
-        0x25 or 0x26 or 0x27 or 0x28;  // Arrow keys
+    private void FlushMouseBucket()
+    {
+        if (mouseBucket.Distance > 0) mouseMoves.Add(mouseBucket);
+        mouseBucket = default;
+    }
+
+    private void EndMovement(double time)
+    {
+        if (movementStart is double start && time > start)
+            movementIntervals.Add(new MovementInterval(start, time));
+        movementStart = null;
+    }
+
+    private void AddEvent(double time)
+    {
+        if (events.Count == 0 || time - events[^1] >= 0.08) events.Add(time);
+    }
+
+    private bool IsTargetForeground() => GetForegroundWindow() == targetWindow;
 
     private void RemoveHooks()
     {
+        rawInputListener?.Dispose();
+        rawInputListener = null;
         if (keyboardHook != IntPtr.Zero) UnhookWindowsHookEx(keyboardHook);
         if (mouseHook != IntPtr.Zero) UnhookWindowsHookEx(mouseHook);
         keyboardHook = IntPtr.Zero;
@@ -149,6 +228,12 @@ internal sealed class InputEventMonitor : IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr GetModuleHandle(string? moduleName);

@@ -18,5 +18,11 @@ public interface IControlCenterCorrectionModule
     void SetEnabled(bool enabled);
 }
 
+/// <summary>Optional contract for a FOV module that consumes local model results.</summary>
+public interface IControlCenterFovSettings
+{
+    void ApplyFovSettings(IntPtr windowHandle, double? horizontalDegrees, string? classification);
+}
+
 /// <summary>State for the currently selected top-level window, passed to a module view.</summary>
 public sealed record ControlCenterModuleContext(IntPtr? TargetWindowHandle);

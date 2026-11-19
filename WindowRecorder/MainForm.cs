@@ -24,12 +24,16 @@ public sealed class MainForm : UserControl
     private InputEventMonitor? inputMonitor;
     private IReadOnlyList<double>? pendingInputEvents;
     private IReadOnlyList<(double Time, double Speed)>? pendingMouseSpeeds;
+    private RecordingLookInput? pendingLookInput;
     private bool paused;
     private bool stopping;
+    private bool analyzing;
     private string? outputPath;
+    private VideoAnalysis? lastAnalysis;
     public bool IntegratedMode { get; set; }
     public bool IsRecording => recorder is not null;
     public bool IsPaused => paused;
+    public bool IsAnalyzing => analyzing;
     public string RecordingStatus => statusLabel.Text.StartsWith("분석 완료 · 최고 위험도 ", StringComparison.Ordinal)
         ? "분석 완료"
         : statusLabel.Text;
@@ -91,7 +95,7 @@ public sealed class MainForm : UserControl
         startButton.Click += (_, _) => StartRecording();
         pauseButton.Click += (_, _) => TogglePause();
         stopButton.Click += (_, _) => StopRecording();
-        analyzeButton.Click += async (_, _) => await SelectAndAnalyzeAsync();
+        analyzeButton.Click += async (_, _) => await AnalyzeVideoFromDialogAsync();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -155,11 +159,14 @@ public sealed class MainForm : UserControl
     public void StartSelectedRecording() => StartRecording();
     public void ToggleRecordingPause() => TogglePause();
     public void StopActiveRecording() => StopRecording();
-    public void AnalyzeExistingVideo() => _ = SelectAndAnalyzeAsync();
+
+    // The integrated host forwards raw input on the WinForms message thread.
+    public void RecordRelativeMouseMove(int deltaX, int deltaY) => inputMonitor?.RecordRelativeMouseMove(deltaX, deltaY);
+    public void AnalyzeExistingVideo() => _ = AnalyzeVideoFromDialogAsync();
 
     private void StartRecording()
     {
-        if (recorder is not null || stopping) return;
+        if (recorder is not null || stopping || analyzing) return;
         if (windowList.SelectedItem is not WindowChoice selected || !NativeMethods.IsWindow(selected.Handle))
         {
             MessageBox.Show(this, "녹화할 창을 선택해 주세요. 창이 닫혔다면 목록을 새로고침하세요.", "창 선택", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -209,9 +216,10 @@ public sealed class MainForm : UserControl
         recorder.OnRecordingFailed += Recorder_OnRecordingFailed;
         pendingInputEvents = null;
         pendingMouseSpeeds = null;
+        pendingLookInput = null;
         try
         {
-            inputMonitor = new InputEventMonitor();
+            inputMonitor = new InputEventMonitor(selected.Handle, externalRawInput: IntegratedMode);
             inputMonitor.Start();
         }
         catch
@@ -230,6 +238,7 @@ public sealed class MainForm : UserControl
         if (paused)
         {
             recorder.Resume();
+            inputMonitor?.Resume();
             paused = false;
             pauseButton.Text = "일시정지 (F9)";
             statusLabel.Text = "● 녹화 중";
@@ -237,6 +246,7 @@ public sealed class MainForm : UserControl
         else
         {
             recorder.Pause();
+            inputMonitor?.Pause();
             paused = true;
             pauseButton.Text = "계속 녹화 (F9)";
             statusLabel.Text = "Ⅱ 일시정지";
@@ -262,20 +272,17 @@ public sealed class MainForm : UserControl
             StopInputMonitoring();
             IReadOnlyList<double>? inputEvents = pendingInputEvents;
             IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = pendingMouseSpeeds;
-            if (inputEvents is { Count: > 0 })
-            {
-                try { RecordingSidecars.WriteInputEvents(e.FilePath, inputEvents); }
-                catch { /* 분석은 메모리에 있는 시각 정보로 계속 진행 */ }
-            }
-            if (mouseSpeeds is { Count: > 0 })
-            {
-                try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds); }
-                catch { /* Analysis can continue without mouse speed data. */ }
-            }
+            RecordingLookInput? lookInput = pendingLookInput;
+            try { RecordingSidecars.WriteInputEvents(e.FilePath, inputEvents ?? Array.Empty<double>()); }
+            catch { /* 분석은 메모리에 있는 시각 정보로 계속 진행 */ }
+            try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds ?? Array.Empty<(double, double)>()); }
+            catch { /* 분석은 메모리에 있는 마우스 기록으로 계속 진행 */ }
+            try { RecordingSidecars.WriteLookInput(e.FilePath, lookInput); }
+            catch { /* 분석은 메모리에 있는 방향 기록으로 계속 진행 */ }
             CleanupRecorder();
             statusLabel.Text = "저장 완료 · 분석 준비 중…";
             fileLabel.Text = $"저장 위치: {e.FilePath}";
-            _ = AnalyzeVideoAsync(e.FilePath, inputEvents, mouseSpeeds);
+            _ = AnalyzeVideoAsync(e.FilePath, inputEvents, mouseSpeeds, lookInput);
         });
     }
 
@@ -322,41 +329,120 @@ public sealed class MainForm : UserControl
         stopButton.Enabled = false;
     }
 
-    private async Task SelectAndAnalyzeAsync()
+    public async Task AnalyzeVideoFromDialogAsync(IWin32Window? owner = null)
     {
+        owner ??= DialogOwner;
+        if (recorder is not null || analyzing)
+        {
+            MessageBox.Show(owner, "현재 작업을 마친 뒤 영상을 분석해 주세요.", "영상 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
         using var dialog = new OpenFileDialog
         {
             Filter = "MP4 동영상 (*.mp4)|*.mp4|모든 동영상|*.mp4;*.avi;*.mov;*.mkv",
             CheckFileExists = true,
             Multiselect = false,
+            RestoreDirectory = true,
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)
         };
-        if (dialog.ShowDialog(DialogOwner) == DialogResult.OK)
-            await AnalyzeVideoAsync(dialog.FileName, LoadInputEvents(dialog.FileName), LoadMouseSpeeds(dialog.FileName));
+        if (dialog.ShowDialog(owner) == DialogResult.OK)
+            await AnalyzeVideoAsync(dialog.FileName, LoadInputEvents(dialog.FileName), LoadMouseSpeeds(dialog.FileName),
+                LoadLookInput(dialog.FileName), owner);
     }
 
-    private async Task AnalyzeVideoAsync(string path, IReadOnlyList<double>? inputEvents, IReadOnlyList<(double Time, double Speed)>? mouseSpeeds)
+    public async Task SaveLatestAnalysisAsync(IWin32Window? owner = null)
     {
+        owner ??= DialogOwner;
+        if (lastAnalysis is not VideoAnalysis analysis)
+        {
+            MessageBox.Show(owner, "저장할 결과가 없습니다. 먼저 영상을 분석해 주세요.", "영상 분석 결과", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(VideoAnalysisFile.DefaultDirectory);
+            using var dialog = new SaveFileDialog
+            {
+                Filter = VideoAnalysisFile.DialogFilter,
+                DefaultExt = "json",
+                AddExtension = true,
+                OverwritePrompt = true,
+                RestoreDirectory = true,
+                FileName = Path.GetFileNameWithoutExtension(analysis.FilePath) + ".analysis.json",
+                InitialDirectory = VideoAnalysisFile.DefaultDirectory
+            };
+            if (dialog.ShowDialog(owner) != DialogResult.OK) return;
+            string path = dialog.FileName;
+            await Task.Run(() => VideoAnalysisFile.Save(path, analysis));
+            if (!IsDisposed)
+                MessageBox.Show(owner, $"영상 분석 결과를 저장했습니다.\n\n{path}", "결과 저장 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(owner, $"영상 분석 결과를 저장하지 못했습니다.\n\n{error.Message}", "결과 저장 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    public async Task OpenSavedAnalysisAsync(IWin32Window? owner = null)
+    {
+        owner ??= DialogOwner;
+        try
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Filter = VideoAnalysisFile.DialogFilter,
+                CheckFileExists = true,
+                RestoreDirectory = true,
+                InitialDirectory = VideoAnalysisFile.DefaultDirectory
+            };
+            if (dialog.ShowDialog(owner) != DialogResult.OK) return;
+            string path = dialog.FileName;
+            VideoAnalysis analysis = await Task.Run(() => VideoAnalysisFile.Load(path));
+            ShowAnalysis(analysis, owner);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(owner, $"영상 분석 결과를 열지 못했습니다.\n\n{error.Message}", "결과 열기 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private async Task AnalyzeVideoAsync(string path, IReadOnlyList<double>? inputEvents,
+        IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, RecordingLookInput? lookInput = null, IWin32Window? owner = null)
+    {
+        owner ??= DialogOwner;
+        analyzing = true;
         analyzeButton.Enabled = false;
         startButton.Enabled = false;
         var progress = new Progress<int>(percent => statusLabel.Text = $"영상 분석 중… {percent}%");
         try
         {
-            VideoAnalysis analysis = await VideoAnalyzer.AnalyzeAsync(path, inputEvents, mouseSpeeds, progress);
+            VideoAnalysis analysis = await VideoAnalyzer.AnalyzeAsync(path, inputEvents, mouseSpeeds, progress, lookInput: lookInput);
+            if (IsDisposed) return;
             statusLabel.Text = $"분석 완료 · 최고 위험도 {analysis.PeakRisk:0}/100";
-            using var resultForm = new AnalysisForm(analysis);
-            resultForm.ShowDialog(DialogOwner);
+            ShowAnalysis(analysis, owner);
         }
         catch (Exception ex)
         {
             statusLabel.Text = "분석 실패";
-            MessageBox.Show(DialogOwner, $"영상을 분석하지 못했습니다.\n\n{ex.Message}", "분석 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!IsDisposed)
+                MessageBox.Show(owner, $"영상을 분석하지 못했습니다.\n\n{ex.Message}", "분석 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
+            analyzing = false;
             analyzeButton.Enabled = true;
             startButton.Enabled = recorder is null;
         }
+    }
+
+    private void ShowAnalysis(VideoAnalysis analysis, IWin32Window owner)
+    {
+        if (IsDisposed) return;
+        lastAnalysis = analysis;
+        using var resultForm = new AnalysisForm(analysis);
+        resultForm.ShowDialog(owner);
     }
 
     private void StopInputMonitoring()
@@ -364,6 +450,7 @@ public sealed class MainForm : UserControl
         if (inputMonitor is null) return;
         pendingInputEvents = inputMonitor.Stop();
         pendingMouseSpeeds = inputMonitor.GetMouseSpeeds();
+        pendingLookInput = inputMonitor.GetLookInput();
         inputMonitor.Dispose();
         inputMonitor = null;
     }
@@ -381,6 +468,14 @@ public sealed class MainForm : UserControl
         string sidecar = RecordingSidecars.MouseSpeedPath(videoPath);
         if (!File.Exists(sidecar)) return null;
         try { return RecordingSidecars.ReadMouseSpeeds(sidecar); }
+        catch { return null; }
+    }
+
+    private static RecordingLookInput? LoadLookInput(string videoPath)
+    {
+        string sidecar = RecordingSidecars.LookInputPath(videoPath);
+        if (!File.Exists(sidecar)) return null;
+        try { return RecordingSidecars.ReadLookInput(sidecar); }
         catch { return null; }
     }
 
