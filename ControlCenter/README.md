@@ -6,7 +6,8 @@
 
 - **통합보정**: 화면 보정, 마우스 보정, FOV 섹션이 차례로 펼쳐집니다. 각 섹션 제목으로 설정을 접고 펼칠 수 있습니다.
 - **화면 보정**과 **마우스 보정**: 현재 동작합니다.
-- **FOV**와 **자동맞춤**: 미완성 기능입니다. 담당 개발자가 구현하면 아래 모듈 규약으로 연결할 수 있습니다.
+- **FOV**: 시야각 보정 모듈(`FovCorrection`)로 구현되어 있습니다. 동적 시야 제한(비네트)과 권장 게임 FOV 계산을 제공합니다. 자세한 내용은 `FovCorrection/README.md`를 보세요.
+- **자동맞춤**: 미완성 기능입니다. 담당 개발자가 구현하면 아래 모듈 규약으로 연결할 수 있습니다.
 - **녹화**와 **데이터**: 기존 창 녹화, 영상 분석, 로컬 파일 관리 기능입니다.
 
 ## 개발 기능 연결
@@ -53,5 +54,8 @@ public sealed class FovModule : IControlCenterModule, IControlCenterCorrectionMo
 저장소 루트에서 실행합니다. 이미 실행 중인 이전 버전은 닫은 뒤 실행하세요.
 
 ```powershell
+dotnet build .\FovCorrection\FovCorrection.csproj -p:Platform=x64
 dotnet run --project .\ControlCenter\ControlCenter.csproj -p:Platform=x64
 ```
+
+첫 줄은 FOV 모듈을 빌드해 `Modules` 폴더에 넣습니다. 건너뛰면 FOV 슬롯이 미완성으로 표시됩니다.
