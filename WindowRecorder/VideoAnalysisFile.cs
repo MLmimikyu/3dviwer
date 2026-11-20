@@ -25,7 +25,8 @@ public static class VideoAnalysisFile
     internal static void Save(string path, VideoAnalysis analysis, string? cacheKey)
     {
         ArgumentNullException.ThrowIfNull(analysis);
-        analysis.Fov?.Validate();
+        analysis = analysis with { Fov = analysis.Fov ?? FovPrediction.Default };
+        analysis.Fov.Validate();
         string destination = Path.GetFullPath(path);
         string temporaryPath = Path.Combine(Path.GetDirectoryName(destination)!, $"{Guid.NewGuid():N}.tmp");
         try
@@ -71,7 +72,8 @@ public static class VideoAnalysisFile
             !IsValidTime(analysis.DurationSeconds))
             throw new InvalidDataException("영상 분석 결과에 필수 항목이 빠져 있거나 값이 올바르지 않습니다.");
 
-        analysis.Fov?.Validate();
+        analysis = analysis with { Fov = analysis.Fov ?? FovPrediction.Default };
+        analysis.Fov.Validate();
 
         double previousTime = 0;
         foreach (AnalysisSample sample in analysis.Samples)

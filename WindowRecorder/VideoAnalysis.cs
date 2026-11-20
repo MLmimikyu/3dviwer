@@ -25,8 +25,7 @@ public sealed record VideoAnalysis(
     IReadOnlyList<AnalysisSample> Samples,
     IReadOnlyList<RiskSegment> RiskSegments)
 {
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public FovPrediction? Fov { get; init; }
+    public FovPrediction Fov { get; init; } = FovPrediction.Default;
 
     public string MouseSpeedUnit { get; init; } = "px/s";
 
