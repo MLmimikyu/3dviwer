@@ -1,0 +1,60 @@
+# ■ MOTION SICKNESS
+
+**3D Viewer · Windows 통합 제어 센터**
+
+게임 창의 밝기·색상과 마우스 움직임을 보정합니다. 녹화하거나 불러온 영상에서 3D 멀미 위험도를 분석하고, 저장된 결과를 모아 보정값을 맞출 수 있습니다.
+
+[실행](#실행)　·　[통합보정](#통합보정)　·　[녹화](#녹화)　·　[자동맞춤](#자동맞춤)　·　[데이터](#데이터)
+
+```mermaid
+flowchart LR
+    capture["녹화 · 기존 영상"] --> analysis["로컬 분석"]
+    analysis --> report["분석 JSON"]
+    report --> fit["자동맞춤"]
+    classDef panel fill:#1b293f,stroke:#53708f,color:#dfebf9;
+    classDef accent fill:#4fe7c2,stroke:#4fe7c2,color:#101b2d;
+    class capture,analysis,report panel;
+    class fit accent;
+    linkStyle default stroke:#53708f,stroke-width:2px;
+```
+
+## 실행
+
+**Windows x64 · .NET 8 SDK** 환경에서 저장소 루트를 열고 실행합니다. 첫 빌드에서 NuGet 패키지를 복원합니다.
+
+```powershell
+dotnet run --project .\ControlCenter\ControlCenter.csproj -p:Platform=x64
+```
+
+## 통합보정
+
+**대상 창**을 선택한 뒤 **전체 ON**으로 보정을 켜거나 각 항목을 따로 조정합니다.
+
+| 항목 | 조절할 수 있는 값 |
+| --- | --- |
+| 화면 보정 | 밝기 보정 강도, 밝기 판정 기준, 색상 모드, 중앙 기준점 |
+| 마우스 보정 | 절대 속도 상한, 절대 감도, 부드러움 |
+
+## 녹화
+
+선택한 창을 MP4로 녹화합니다. 녹화를 정지하면 움직임, 회전, 흔들림, 밝기 변화 등을 분석해 위험도 타임라인을 보여줍니다. 영상 옆에는 입력 시각과 시간별 마우스 속도를 JSON으로 저장합니다.
+
+## 자동맞춤
+
+**분석 JSON 여러 개 추가**로 결과를 누적합니다. 같은 결과는 파일명이 달라도 한 번만 집계하고, 고유 결과에 같은 가중치를 주어 밝기·색상·마우스 보정값을 계산합니다. 현재 보정값은 HEX로 공유할 수 있습니다.
+
+## 데이터
+
+**기존 영상 분석**으로 영상을 처음 열면 결과 JSON을 자동 저장합니다. 같은 경로의 영상과 입력 기록, 분석 버전이 그대로면 저장된 결과를 불러옵니다. 이 탭에서 분석 JSON과 보정 설정을 직접 열고 저장할 수도 있습니다.
+
+| 파일 | 저장 위치 |
+| --- | --- |
+| 녹화 MP4, `.inputs.json`, `.mouse-speed.json` | 녹화할 때 선택한 폴더 |
+| 자동 저장 분석 JSON | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports` |
+| 현재 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` |
+
+새 분석 JSON의 FOV 값은 현재 **보통 · 0점**입니다. 저장된 JSON에 FOV 결과가 있으면 파일의 값을 읽습니다.
+
+## 개발 문서
+
+[앱 구조와 분석 흐름](ARCHITECTURE.md) · [통합 제어 센터와 모듈 연결](ControlCenter/README.md) · [누적 자동맞춤 설계](ControlCenter/AUTO_FIT_OPTIONS.md)
