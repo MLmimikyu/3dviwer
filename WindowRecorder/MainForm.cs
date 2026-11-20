@@ -26,7 +26,7 @@ public sealed class MainForm : UserControl
     private InputEventMonitor? inputMonitor;
     private IReadOnlyList<double>? pendingInputEvents;
     private IReadOnlyList<(double Time, double Speed)>? pendingMouseSpeeds;
-    private RecordingMouseInput? pendingMouseInput;
+    private string pendingMouseSpeedUnit = "px/s";
     private bool paused;
     private bool stopping;
     private bool analyzing;
@@ -218,7 +218,7 @@ public sealed class MainForm : UserControl
         recorder.OnRecordingFailed += Recorder_OnRecordingFailed;
         pendingInputEvents = null;
         pendingMouseSpeeds = null;
-        pendingMouseInput = null;
+        pendingMouseSpeedUnit = "px/s";
         try
         {
             inputMonitor = new InputEventMonitor(selected.Handle, externalRawInput: IntegratedMode);
@@ -274,18 +274,15 @@ public sealed class MainForm : UserControl
             StopInputMonitoring();
             IReadOnlyList<double>? inputEvents = pendingInputEvents;
             IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = pendingMouseSpeeds;
-            RecordingMouseInput? mouseInput = pendingMouseInput;
             bool sidecarsSaved = true;
             try { RecordingSidecars.WriteInputEvents(e.FilePath, inputEvents ?? Array.Empty<double>()); }
             catch { sidecarsSaved = false; }
-            try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds ?? Array.Empty<(double, double)>()); }
-            catch { sidecarsSaved = false; }
-            try { RecordingSidecars.WriteMouseInput(e.FilePath, mouseInput); }
+            try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds ?? Array.Empty<(double, double)>(), pendingMouseSpeedUnit); }
             catch { sidecarsSaved = false; }
             CleanupRecorder();
             statusLabel.Text = "저장 완료 · 분석 준비 중…";
             fileLabel.Text = $"저장 위치: {e.FilePath}";
-            var fallbackInputs = sidecarsSaved ? null : new AnalysisInputs(inputEvents, mouseSpeeds, mouseInput, CanCache: false);
+            var fallbackInputs = sidecarsSaved ? null : new AnalysisInputs(inputEvents, mouseSpeeds, pendingMouseSpeedUnit, CanCache: false);
             _ = AnalyzeVideoAsync(e.FilePath, fallbackInputs: fallbackInputs);
         });
     }
@@ -426,7 +423,7 @@ public sealed class MainForm : UserControl
             {
                 AnalysisInputs inputs = fallbackInputs ?? LoadAnalysisInputs(fullPath);
                 VideoAnalysis result = await VideoAnalyzer.AnalyzeAsync(fullPath, inputs.Events, inputs.MouseSpeeds,
-                    progress, mouseInput: inputs.MouseInput);
+                    progress, mouseSpeedUnit: inputs.MouseSpeedUnit);
                 return (result, inputs.CanCache);
             }, useCache: fallbackInputs is null));
             if (IsDisposed) return;
@@ -462,7 +459,7 @@ public sealed class MainForm : UserControl
         if (inputMonitor is null) return;
         pendingInputEvents = inputMonitor.Stop();
         pendingMouseSpeeds = inputMonitor.GetMouseSpeeds();
-        pendingMouseInput = inputMonitor.GetMouseInput();
+        pendingMouseSpeedUnit = inputMonitor.MouseSpeedUnit;
         inputMonitor.Dispose();
         inputMonitor = null;
     }
@@ -471,9 +468,8 @@ public sealed class MainForm : UserControl
     {
         bool canCache = true;
         var events = ReadSidecar(RecordingSidecars.InputEventsPath(videoPath), RecordingSidecars.ReadInputEvents);
-        var mouseSpeeds = ReadSidecar(RecordingSidecars.MouseSpeedPath(videoPath), RecordingSidecars.ReadMouseSpeeds);
-        var mouseInput = ReadSidecar(RecordingSidecars.MouseInputPath(videoPath), RecordingSidecars.ReadMouseInput);
-        return new AnalysisInputs(events, mouseSpeeds, mouseInput, canCache);
+        var mouseSpeeds = ReadSidecar(RecordingSidecars.MouseSpeedPath(videoPath), RecordingSidecars.ReadMouseSpeedRecording);
+        return new AnalysisInputs(events, mouseSpeeds?.Samples, mouseSpeeds?.Unit ?? "px/s", canCache);
 
         T? ReadSidecar<T>(string sidecar, Func<string, T?> read) where T : class
         {
@@ -491,7 +487,7 @@ public sealed class MainForm : UserControl
     }
 
     private sealed record AnalysisInputs(IReadOnlyList<double>? Events,
-        IReadOnlyList<(double Time, double Speed)>? MouseSpeeds, RecordingMouseInput? MouseInput, bool CanCache);
+        IReadOnlyList<(double Time, double Speed)>? MouseSpeeds, string MouseSpeedUnit, bool CanCache);
 
     public bool ConfirmShutdown()
     {

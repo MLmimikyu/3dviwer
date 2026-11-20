@@ -44,7 +44,7 @@ dotnet publish .\WindowRecorder.csproj -c Release -r win-x64 --self-contained tr
 - Windows N/KN 에디션에서는 Microsoft Media Feature Pack이 필요할 수 있습니다.
 - 시스템 소리와 마이크는 현재 녹음하지 않습니다.
 - 분석 점수는 영상 기반의 상대적 휴리스틱 지표이며 의학적 진단 결과가 아닙니다.
-- MP4 옆에 입력 시각(`.inputs.json`), 마우스 속도(`.mouse-speed.json`), 방향(`.look-input.json`)을 저장합니다. `.look-input.json`에는 시간과 상대 이동량 `dx`, `dy`가 들어 있습니다. 입력 기록이 없는 영상도 분석할 수 있습니다.
+- MP4 옆에 입력 시각(`.inputs.json`)과 마우스 속도(`.mouse-speed.json`)를 저장합니다. 속도 파일에는 단위(`px/s` 또는 `counts/s`)와 시간별 속도 샘플을 기록합니다. 입력 기록이 없는 영상도 분석할 수 있습니다.
 
 ## 테스트 영상
 
@@ -65,3 +65,5 @@ dotnet publish .\WindowRecorder.csproj -c Release -r win-x64 --self-contained tr
 라벨은 ‘매우 좁음’, ‘좁음’, ‘보통’, ‘넓음’, ‘매우 넓음’이며 `FovLabels`에 정의되어 있습니다. 점수는 모델의 원점수를 담는 선택 숫자입니다. 점수 척도, 라벨 경계, 보정량 변환은 외부 모델 규약이 정해진 뒤 연결합니다. 현재 기본값 0과 ‘보통’은 외부 모델을 연결하기 전의 임시 값입니다. 점수 0으로부터 라벨을 계산하는 경계 규칙은 아직 정하지 않았습니다.
 
 외부 코드가 분석 JSON에 기록한 FOV 값은 `VideoAnalysisFile.Load`에서 `VideoAnalysis.Fov`로 읽습니다. `VideoAnalysisFile.Save`로 저장할 때도 같은 필드를 보존합니다. 영상 처리와 모델 실행의 연결 방식은 해당 코드가 준비된 후 정합니다.
+
+기존 배열 형식의 마우스 속도 JSON도 읽습니다. 단위가 없는 이전 배열은 기존 호환 규칙에 따라 `px/s`로 읽습니다. 이동 방향 기록 파일은 새로 생성하거나 분석에 사용하지 않습니다. 이미 저장된 파일은 그대로 남습니다.

@@ -9,12 +9,12 @@ internal static class VideoAnalyzer
 
     public static Task<VideoAnalysis> AnalyzeAsync(string path, IReadOnlyList<double>? inputEvents = null,
         IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = null, IProgress<int>? progress = null,
-        CancellationToken cancellationToken = default, RecordingMouseInput? mouseInput = null) =>
-        Task.Run(() => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken, mouseInput), cancellationToken);
+        CancellationToken cancellationToken = default, string mouseSpeedUnit = "px/s") =>
+        Task.Run(() => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken, mouseSpeedUnit), cancellationToken);
 
     private static VideoAnalysis Analyze(string path, IReadOnlyList<double>? inputEvents,
         IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, IProgress<int>? progress,
-        CancellationToken cancellationToken, RecordingMouseInput? mouseInput)
+        CancellationToken cancellationToken, string mouseSpeedUnit)
     {
         using var capture = new VideoCapture(path);
         if (!capture.IsOpened()) throw new InvalidOperationException("MP4 파일을 열 수 없습니다.");
@@ -27,9 +27,7 @@ internal static class VideoAnalyzer
         double sampleDelta = frameStep / fps;
 
         var samples = new List<AnalysisSample>();
-        var orderedSpeeds = mouseInput is null
-            ? mouseSpeeds?.OrderBy(sample => sample.Time).DistinctBy(sample => sample.Time).ToArray()
-            : null;
+        var orderedSpeeds = mouseSpeeds?.OrderBy(sample => sample.Time).DistinctBy(sample => sample.Time).ToArray();
         int speedIndex = 0;
         using var frame = new Mat();
         using var resized = new Mat();
@@ -60,9 +58,7 @@ internal static class VideoAnalyzer
                     Cv2.Absdiff(previousGray, gray, difference);
                     double visualDifference = Cv2.Mean(difference).Val0;
                     var motion = MeasureMotion(previousGray, gray);
-                    double? mouseSpeed = mouseInput is null
-                        ? FindRecordedSpeed(orderedSpeeds, time, ref speedIndex)
-                        : MeasureMouseSpeed(mouseInput.MouseMoves, time, sampleDelta, ref speedIndex);
+                    double? mouseSpeed = FindRecordedSpeed(orderedSpeeds, time, ref speedIndex);
                     double diagonal = Math.Sqrt(gray.Width * gray.Width + gray.Height * gray.Height);
                     double movement = 100.0 * Math.Sqrt(motion.Vx * motion.Vx + motion.Vy * motion.Vy) / diagonal / sampleDelta;
                     double rotation = Math.Abs(motion.RotationDegrees) / sampleDelta;
@@ -104,7 +100,7 @@ internal static class VideoAnalyzer
         progress?.Report(100);
         return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration))
         {
-            MouseSpeedUnit = mouseInput?.UsesRawMouseInput == true ? "counts/s" : "px/s"
+            MouseSpeedUnit = mouseSpeedUnit
         };
     }
 
@@ -114,18 +110,6 @@ internal static class VideoAnalyzer
         while (index + 1 < speeds.Length && Math.Abs(speeds[index + 1].Time - time) < Math.Abs(speeds[index].Time - time))
             index++;
         return speeds[index].Speed;
-    }
-
-    private static double? MeasureMouseSpeed(MouseMovement[] moves, double time, double frameInterval, ref int index)
-    {
-        double frameStart = Math.Max(0, time - frameInterval);
-        double distance = 0;
-        while (index < moves.Length && moves[index].TimeSeconds <= time)
-        {
-            MouseMovement move = moves[index++];
-            if (move.TimeSeconds >= frameStart) distance += move.Distance;
-        }
-        return distance > 0 ? distance / frameInterval : null;
     }
 
     private static double MeasureBrightness(Mat bgrFrame)

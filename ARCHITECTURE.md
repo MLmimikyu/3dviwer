@@ -49,12 +49,12 @@ flowchart TB
 
 ## 실행 파일과 데이터가 저장되는 위치
 
-**원본 녹화 영상은 Windows의 `동영상` 폴더에서 시작하는 저장 창에서 사용자가 지정한 경로에 저장됩니다.** 예를 들어 기본 이름으로 저장하면 `동영상\녹화_2026-11-20_14-30-00.mp4`가 됩니다. 녹화와 관련된 입력 JSON 3개는 실제로 저장한 MP4 옆에 붙습니다. 분석 결과와 캐시 참조는 `%LOCALAPPDATA%\MotionSicknessDetector\analysis` 아래의 서로 다른 폴더에 저장됩니다. [영상 저장 위치](WindowRecorder/MainForm.cs#L178) · [입력 기록 경로](WindowRecorder/RecordingSidecars.cs#L19) · [결과 폴더](WindowRecorder/VideoAnalysisFile.cs#L17) · [캐시 폴더](WindowRecorder/VideoAnalysisCache.cs#L15)
+**원본 녹화 영상은 Windows의 `동영상` 폴더에서 시작하는 저장 창에서 사용자가 지정한 경로에 저장됩니다.** 예를 들어 기본 이름으로 저장하면 `동영상\녹화_2026-11-20_14-30-00.mp4`가 됩니다. 녹화와 관련된 입력 JSON 2개는 실제로 저장한 MP4 옆에 붙습니다. 분석 결과와 캐시 참조는 `%LOCALAPPDATA%\MotionSicknessDetector\analysis` 아래의 서로 다른 폴더에 저장됩니다. [영상 저장 위치](WindowRecorder/MainForm.cs#L178) · [입력 기록 경로](WindowRecorder/RecordingSidecars.cs#L19) · [결과 폴더](WindowRecorder/VideoAnalysisFile.cs#L17) · [캐시 폴더](WindowRecorder/VideoAnalysisCache.cs#L15)
 
 | 데이터 | 기본 위치와 파일명 | 경로를 결정하는 곳 |
 | --- | --- | --- |
 | 원본 창 녹화 | Windows 동영상 폴더(`MyVideos`), `녹화_yyyy-MM-dd_HH-mm-ss.mp4` | 녹화 시작 시 저장 창에서 확정. Windows에서 동영상 폴더를 옮겼다면 그 위치 사용 |
-| 입력 시각·마우스 속도·마우스 방향 | `<영상의 전체 경로>.inputs.json`, `.mouse-speed.json`, `.look-input.json` | MP4가 `D:\녹화\게임.mp4`면 `D:\녹화\게임.mp4.inputs.json`과 같은 식으로 생성 |
+| 입력 시각·마우스 속도 | `<영상의 전체 경로>.inputs.json`, `.mouse-speed.json` | MP4가 `D:\녹화\게임.mp4`면 `D:\녹화\게임.mp4.inputs.json`과 같은 식으로 생성 |
 | 자동 저장 분석 결과 | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports\<영상 이름>.<변경 확인 키 앞 16자리>.analysis.json` | 영상과 입력 기록의 상태에 맞춰 앱이 이름 생성. 같은 상태의 유효한 결과는 재사용 |
 | 수동 내보내기 분석 결과 | 같은 `reports` 폴더에 `<영상 이름>.analysis.json` 제안 | 내보낼 위치와 파일명은 사용자가 지정 |
 | 분석 캐시 | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\cache\<경로 해시 64자리>.analysis.json` | 결과 파일 이름·절대 경로와 변경 확인 키를 기록. 최대 100개 참조 |
@@ -70,8 +70,7 @@ flowchart TB
 <사용자가 선택한 녹화 폴더>/
 ├── 게임.mp4
 ├── 게임.mp4.inputs.json
-├── 게임.mp4.mouse-speed.json
-└── 게임.mp4.look-input.json
+└── 게임.mp4.mouse-speed.json
 
 %LOCALAPPDATA%/MotionSicknessDetector/
 ├── analysis/
@@ -275,7 +274,7 @@ flowchart TB
     apply <-->|사용자가 설정 저장 또는 불러오기| settings
 ```
 
-1. **녹화**는 ScreenRecorderLib로 대상 창을 H.264 MP4에 기록합니다. 같은 시간축에 입력 시각(`.inputs.json`), 마우스 속도(`.mouse-speed.json`), 방향(`.look-input.json`)을 저장합니다. 녹화가 끝나면 저장한 영상을 분석하는 흐름으로 이어집니다. [녹화 시작](WindowRecorder/MainForm.cs#L169) · [녹화 완료](WindowRecorder/MainForm.cs#L269) · [입력 파일 형식](WindowRecorder/RecordingSidecars.cs#L17)
+1. **녹화**는 ScreenRecorderLib로 대상 창을 H.264 MP4에 기록합니다. 같은 시간축에 입력 시각(`.inputs.json`), 마우스 속도(`.mouse-speed.json`)을 저장합니다. 녹화가 끝나면 저장한 영상을 분석하는 흐름으로 이어집니다. [녹화 시작](WindowRecorder/MainForm.cs#L169) · [녹화 완료](WindowRecorder/MainForm.cs#L269) · [입력 파일 형식](WindowRecorder/RecordingSidecars.cs#L17)
 2. **캐시 확인**은 영상의 전체 경로와 분석 버전, 원본 및 세 입력 JSON의 크기와 수정·생성 시각을 기준으로 이미 저장한 결과를 찾습니다. 캐시에는 변경 확인용 키와 결과 파일 이름·경로가 들어갑니다. 같은 입력의 결과 파일이 발견되면 그 파일로 결과창을 표시합니다. 캐시는 최근 저장된 항목 100개를 보관하고 오래된 참조부터 정리합니다. 분석 결과 파일은 결과 폴더에서 계속 열 수 있습니다. [분석 캐시](WindowRecorder/VideoAnalysisCache.cs)
 3. **영상 분석**은 프로젝트에 포함된 OpenCV를 백그라운드에서 실행합니다. 영상에서 초당 약 10회 특징점의 이동을 추적해 화면 이동·회전·흔들림을 추정하고 밝기 변화를 더합니다. 연속된 유사 프레임, 입력부터 화면이 반응할 때까지 걸린 시간, 최근의 반복 움직임도 위험도에 반영합니다. 완료한 `VideoAnalysis`는 결과창에 표시하고 결과 폴더에 자동 저장합니다. [프레임 분석](WindowRecorder/VideoAnalyzer.cs) · [결과 모델](WindowRecorder/VideoAnalysis.cs)
 4. **결과 열기**는 저장한 분석 JSON을 `VideoAnalysis`로 읽어 새로 분석했을 때와 같은 `AnalysisForm`을 복원합니다. 분석 JSON은 샘플과 위험도 구간을 담으며 원본 영상은 파일 경로로 참조합니다. JSON만으로 그래프를 복원할 수 있고, 영상 재생에는 원본 파일이 필요합니다. [결과 JSON](WindowRecorder/VideoAnalysisFile.cs#L21) · [결과창](WindowRecorder/MainForm.cs)

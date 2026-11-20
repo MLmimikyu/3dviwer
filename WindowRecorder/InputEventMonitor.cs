@@ -18,7 +18,7 @@ internal sealed class InputEventMonitor(IntPtr targetWindow, bool externalRawInp
 
     private readonly Stopwatch clock = new();
     private readonly List<double> events = new();
-    private readonly List<MouseMovement> mouseMoves = new();
+    private readonly List<(double Time, double Speed)> mouseSpeeds = new();
     private HookProc? keyboardProc;
     private HookProc? mouseProc;
     private RawMouseInputListener? rawInputListener;
@@ -28,7 +28,8 @@ internal sealed class InputEventMonitor(IntPtr targetWindow, bool externalRawInp
     private double lastMouseEvent = -1;
     private Point? lastMousePoint;
     private long bucketIndex = -1;
-    private MouseMovement mouseBucket;
+    private double bucketTime;
+    private double bucketDistance;
 
     public void Start()
     {
@@ -68,9 +69,9 @@ internal sealed class InputEventMonitor(IntPtr targetWindow, bool externalRawInp
     }
 
     public IReadOnlyList<(double Time, double Speed)> GetMouseSpeeds() =>
-        mouseMoves.Select(move => (move.TimeSeconds, move.Distance / MouseSampleSeconds)).ToArray();
+        mouseSpeeds.ToArray();
 
-    public RecordingMouseInput GetMouseInput() => new(usesRawInput, mouseMoves.ToArray());
+    public string MouseSpeedUnit => usesRawInput ? "counts/s" : "px/s";
 
     public void RecordRelativeMouseMove(int dx, int dy)
     {
@@ -131,10 +132,9 @@ internal sealed class InputEventMonitor(IntPtr targetWindow, bool externalRawInp
         }
         double horizontal = Math.Abs((double)dx);
         double vertical = Math.Abs((double)dy);
-        mouseBucket = new MouseMovement(time, mouseBucket.DeltaX + dx, mouseBucket.DeltaY + dy,
-            mouseBucket.HorizontalDistance + horizontal, mouseBucket.VerticalDistance + vertical,
-            mouseBucket.Distance + Math.Sqrt(horizontal * horizontal + vertical * vertical));
-        if (mouseBucket.Distance >= 5 && time - lastMouseEvent >= 0.12)
+        bucketTime = time;
+        bucketDistance += Math.Sqrt(horizontal * horizontal + vertical * vertical);
+        if (bucketDistance >= 5 && time - lastMouseEvent >= 0.12)
         {
             AddEvent(time);
             lastMouseEvent = time;
@@ -143,8 +143,9 @@ internal sealed class InputEventMonitor(IntPtr targetWindow, bool externalRawInp
 
     private void FlushMouseBucket()
     {
-        if (mouseBucket.Distance > 0) mouseMoves.Add(mouseBucket);
-        mouseBucket = default;
+        if (bucketDistance > 0) mouseSpeeds.Add((bucketTime, bucketDistance / MouseSampleSeconds));
+        bucketTime = 0;
+        bucketDistance = 0;
     }
 
     private void AddEvent(double time)
