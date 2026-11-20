@@ -32,6 +32,8 @@ public sealed partial class MainForm
         ScrollBars = ScrollBars.Vertical, MaxLength = 8192, BackColor = MainPanelSurface, ForeColor = TextMain,
         AccessibleName = "보정 설정 HEX"
     };
+    private readonly Dictionary<string, VideoAnalysis> autoFitAnalyses = new(StringComparer.OrdinalIgnoreCase);
+    private bool fittingAnalyses;
     private bool applyingCorrectionSettings;
     private IntPtr autoFitTargetWindow;
     private int autoFitTargetRevision;
@@ -44,7 +46,7 @@ public sealed partial class MainForm
             AutoScroll = true, BackColor = Color.Transparent
         };
 
-        var fitCard = NewCard(430, 281);
+        var fitCard = NewCard(430, 331);
         var loadAnalysis = AccentButton("선택한 결과 적용");
         loadAnalysis.Location = new Point(16, 79);
         loadAnalysis.Enabled = false;
@@ -66,6 +68,38 @@ public sealed partial class MainForm
                 }
             }
         };
+        var addReports = QuietButton("분석 JSON 여러 개 추가");
+        addReports.Location = new Point(16, 282);
+        var clearReports = QuietButton("누적 초기화");
+        clearReports.Location = new Point(252, 282);
+        addReports.Click += async (_, _) =>
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Filter = VideoAnalysisFile.DialogFilter, Multiselect = true,
+                InitialDirectory = VideoAnalysisFile.DefaultDirectory,
+                Title = "누적할 분석 결과 선택"
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            addReports.Enabled = clearReports.Enabled = loadAnalysis.Enabled = autoFitReportPicker.Enabled = false;
+            try { await FitFromAnalysesAsync(dialog.FileNames); }
+            finally
+            {
+                if (!IsDisposed)
+                {
+                    addReports.Enabled = clearReports.Enabled = autoFitReportPicker.Enabled = true;
+                    loadAnalysis.Enabled = autoFitReportPicker.SelectedItem is AnalysisReport;
+                }
+            }
+        };
+        clearReports.Click += (_, _) =>
+        {
+            autoFitTargetRevision++;
+            autoFitAnalyses.Clear();
+            autoFitSummary.Text = string.Empty;
+            autoFitStatus.Text = "누적 분석 목록을 초기화했습니다.";
+        };
+        fitCard.Controls.AddRange([addReports, clearReports]);
         fitCard.Controls.AddRange([CardTitle("영상 분석 기반 자동맞춤"), autoFitReportPicker, loadAnalysis, autoFitSummary, autoFitStatus]);
 
         var hexCard = NewCard(430, 186);
@@ -131,24 +165,35 @@ public sealed partial class MainForm
         }
     }
 
-    private async Task FitFromAnalysisAsync(AnalysisReport report)
+    private Task FitFromAnalysisAsync(AnalysisReport report) => FitFromAnalysesAsync([report.Path]);
+
+    private async Task FitFromAnalysesAsync(IEnumerable<string> paths)
     {
+        if (fittingAnalyses) return;
+        fittingAnalyses = true;
         int targetRevision = autoFitTargetRevision;
         try
         {
             autoFitStatus.Text = "분석 결과를 읽는 중입니다.";
-            var analysis = await Task.Run(() => VideoAnalysisFile.Load(report.Path));
+            string[] selectedPaths = paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var loaded = await Task.Run(() => selectedPaths.ToDictionary(
+                path => path, VideoAnalysisFile.Load, StringComparer.OrdinalIgnoreCase));
             if (IsDisposed || targetRevision != autoFitTargetRevision) return;
 
-            bool hasVideoSamples = analysis.Samples.Count > 0;
-            bool hasMouseSamples = analysis.MouseSpeedSampleCount > 0 && analysis.AverageMouseSpeed > 0;
+            var combined = new Dictionary<string, VideoAnalysis>(autoFitAnalyses, StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in loaded) combined[entry.Key] = entry.Value;
+            bool hasVideoSamples = combined.Values.Any(analysis => analysis.Samples.Count > 0);
+            bool hasMouseSamples = combined.Values.Any(analysis =>
+                analysis.MouseSpeedSampleCount > 0 && analysis.AverageMouseSpeed > 0);
             if (!hasVideoSamples && !hasMouseSamples)
             {
                 autoFitStatus.Text = "이 파일에 자동맞춤에 사용할 샘플이 없습니다.";
                 return;
             }
-            CorrectionSettings applied = CaptureCorrectionSettings().FitTo(analysis);
+            CorrectionSettings applied = CaptureCorrectionSettings().FitTo(combined.Values.ToArray());
             ApplyCorrectionSettings(applied);
+            autoFitAnalyses.Clear();
+            foreach (var entry in combined) autoFitAnalyses.Add(entry.Key, entry.Value);
             string videoSettings = hasVideoSamples
                 ? $"밝기  임곗값 {applied.DarkThreshold} · 필터 감도 {applied.BrightnessStrength}%\n" +
                     $"색상  {CalmFilter.ColorFilterModes.Names[applied.ColorModeIndex]}"
@@ -156,7 +201,7 @@ public sealed partial class MainForm
             string mouseSettings = hasMouseSamples
                 ? $"마우스  절대 감도 {applied.MouseSensitivity}% · 최대 {applied.MouseMaximumSpeed:N0} counts/s"
                 : "마우스  샘플 없음";
-            autoFitSummary.Text = $"최근 자동맞춤\n{report.DisplayName}\n{videoSettings}\n{mouseSettings}";
+            autoFitSummary.Text = $"최근 자동맞춤\n누적 {autoFitAnalyses.Count}개 · 파일별 동일 가중 평균\n{videoSettings}\n{mouseSettings}";
             autoFitStatus.Text = "분석 결과를 적용했습니다.";
         }
         catch (Exception exception)
@@ -164,6 +209,10 @@ public sealed partial class MainForm
             if (IsDisposed || targetRevision != autoFitTargetRevision) return;
             autoFitStatus.Text = "분석 결과를 적용하지 못했습니다.";
             ShowSettingsError("자동맞춤", exception);
+        }
+        finally
+        {
+            fittingAnalyses = false;
         }
     }
 
@@ -212,6 +261,7 @@ public sealed partial class MainForm
         if (target == autoFitTargetWindow) return;
         autoFitTargetWindow = target;
         autoFitTargetRevision++;
+        autoFitAnalyses.Clear();
         autoFitSummary.Text = string.Empty;
         autoFitStatus.Text = string.Empty;
     }

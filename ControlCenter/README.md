@@ -60,3 +60,9 @@ public sealed class FovModule : IControlCenterModule, IControlCenterCorrectionMo
 ```powershell
 dotnet run --project .\ControlCenter\ControlCenter.csproj -p:Platform=x64
 ```
+
+## 누적 자동맞춤
+
+자동맞춤의 ‘분석 JSON 여러 개 추가’에서 결과를 여러 개 선택할 수 있습니다. 추가할 때마다 기존 목록과 합쳐 다시 적용합니다. 같은 전체 경로의 파일은 최신 내용으로 교체하므로 중복 집계하지 않습니다. 목록은 현재 실행 중인 대상 창에 대해 유지되며, 대상 창 변경이나 ‘누적 초기화’로 비워집니다. 초기화는 현재 보정값을 유지합니다.
+
+밝기·RGB 평균과 밝기·마우스 속도 분산은 샘플이 있는 파일끼리 동일한 가중치로 평균한 뒤 기존 보정식을 적용합니다. 마우스 속도 단위가 서로 다른 결과는 함께 적용하지 않습니다. 읽기 실패 시 새 목록은 반영하지 않습니다.

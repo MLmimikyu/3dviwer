@@ -49,3 +49,19 @@ dotnet publish .\WindowRecorder.csproj -c Release -r win-x64 --self-contained tr
 ## 테스트 영상
 
 저장소의 `test-videos/recording-2026-10-15-13-13-51.mp4`를 **기존 MP4 분석** 버튼으로 불러오면 분석 기능을 시험할 수 있습니다.
+
+## 외부 FOV 판별 연결 준비
+
+분석 결과의 `analysis.fov`는 선택 항목입니다. 기존 JSON은 이 필드 없이 읽을 수 있고, 판별 전에는 필드를 생략합니다. 값이 있으면 다음 구조로 저장합니다.
+
+```json
+{
+  "label": "보통",
+  "score": null,
+  "modelVersion": null
+}
+```
+
+라벨은 ‘매우 좁음’, ‘좁음’, ‘보통’, ‘넓음’, ‘매우 넓음’이며 `FovLabels`에 정의되어 있습니다. 점수는 모델의 원점수를 담는 선택 숫자입니다. 점수 척도, 라벨 경계, 보정량 변환은 외부 모델 규약이 정해진 뒤 연결합니다. 유효 구간이 없거나 판별하지 못하면 FOV 결과를 비워 두며 ‘보통’으로 채우지 않습니다.
+
+제공할 파이프라인은 `IFovAnalysisProvider.AnalyzeAsync(videoPath, cancellationToken)`를 구현합니다. 파이프라인에서 정지 상태의 좌우 둘러보기 구간을 추출하고 저화질 영상으로 변환한 뒤 로컬 모델을 실행합니다. 반환한 `FovPrediction`을 `analysis with { Fov = prediction }`으로 넣고 `VideoAnalysisFile.Save`를 호출하면 분석 JSON에 함께 저장됩니다. 현재 자동 실행은 연결되어 있지 않습니다. 연결 시 모델 버전을 캐시 키에 반영하고, 기존 캐시의 FOV 누락 결과도 재판별해야 합니다.

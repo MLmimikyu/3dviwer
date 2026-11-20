@@ -25,6 +25,9 @@ public sealed record VideoAnalysis(
     IReadOnlyList<AnalysisSample> Samples,
     IReadOnlyList<RiskSegment> RiskSegments)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FovPrediction? Fov { get; init; }
+
     public string MouseSpeedUnit { get; init; } = "px/s";
 
     public double AverageBrightness => Mean(Samples.Select(x => x.Brightness));

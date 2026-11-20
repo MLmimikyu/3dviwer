@@ -31,23 +31,30 @@ internal sealed record CorrectionSettings
     public required int MouseSensitivity { get; init; }
     public required int MouseSmoothing { get; init; }
 
-    internal CorrectionSettings FitTo(VideoAnalysis analysis)
+    internal CorrectionSettings FitTo(VideoAnalysis analysis) => FitTo([analysis]);
+
+    internal CorrectionSettings FitTo(IReadOnlyCollection<VideoAnalysis> analyses)
     {
+        var videoReports = analyses.Where(analysis => analysis.Samples.Count > 0).ToArray();
+        var mouseReports = analyses.Where(analysis =>
+            analysis.MouseSpeedSampleCount > 0 && analysis.AverageMouseSpeed > 0).ToArray();
+        if (mouseReports.Select(analysis => analysis.MouseSpeedUnit).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
+            throw new InvalidDataException("마우스 속도 단위가 같은 분석 결과를 선택하세요.");
         var fitted = this;
-        if (analysis.Samples.Count > 0)
+        if (videoReports.Length > 0)
         {
             fitted = fitted with
             {
-                DarkThreshold = RoundWithin(analysis.AverageBrightness, MinBrightness, MaxBrightness),
-                BrightnessStrength = RoundWithin(100 * Math.Sqrt(analysis.BrightnessVariance) / (MaxBrightness / 2.0), 0, 100),
-                ColorModeIndex = ColorFilterModes.GetRecommendedIndex(analysis.AverageRed, analysis.AverageGreen, analysis.AverageBlue)
+                DarkThreshold = RoundWithin(videoReports.Average(report => report.AverageBrightness), MinBrightness, MaxBrightness),
+                BrightnessStrength = RoundWithin(100 * Math.Sqrt(videoReports.Average(report => report.BrightnessVariance)) / (MaxBrightness / 2.0), 0, 100),
+                ColorModeIndex = ColorFilterModes.GetRecommendedIndex(videoReports.Average(report => report.AverageRed), videoReports.Average(report => report.AverageGreen), videoReports.Average(report => report.AverageBlue))
             };
         }
 
-        if (analysis.MouseSpeedSampleCount > 0 && analysis.AverageMouseSpeed > 0)
+        if (mouseReports.Length > 0)
         {
-            double mean = analysis.AverageMouseSpeed;
-            double deviation = Math.Sqrt(analysis.MouseSpeedVariance);
+            double mean = mouseReports.Average(report => report.AverageMouseSpeed);
+            double deviation = Math.Sqrt(mouseReports.Average(report => report.MouseSpeedVariance));
             int sensitivity = RoundWithin(100 * ReferenceMouseSpeed / mean, MinMouseSensitivity, MaxMouseSensitivity);
             fitted = fitted with
             {
