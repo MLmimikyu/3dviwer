@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using WindowRecorder;
 
 namespace ControlCenter;
@@ -32,7 +34,7 @@ public sealed partial class MainForm
         ScrollBars = ScrollBars.Vertical, MaxLength = 8192, BackColor = MainPanelSurface, ForeColor = TextMain,
         AccessibleName = "보정 설정 HEX"
     };
-    private readonly Dictionary<string, VideoAnalysis> autoFitAnalyses = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, AutoFitAnalysis> autoFitAnalyses = new(StringComparer.OrdinalIgnoreCase);
     private bool fittingAnalyses;
     private bool applyingCorrectionSettings;
     private IntPtr autoFitTargetWindow;
@@ -177,23 +179,27 @@ public sealed partial class MainForm
             autoFitStatus.Text = "분석 결과를 읽는 중입니다.";
             string[] selectedPaths = paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var loaded = await Task.Run(() => selectedPaths.ToDictionary(
-                path => path, VideoAnalysisFile.Load, StringComparer.OrdinalIgnoreCase));
+                path => path, AutoFitAnalysis.Load, StringComparer.OrdinalIgnoreCase));
             if (IsDisposed || targetRevision != autoFitTargetRevision) return;
 
-            var combined = new Dictionary<string, VideoAnalysis>(autoFitAnalyses, StringComparer.OrdinalIgnoreCase);
+            var combined = new Dictionary<string, AutoFitAnalysis>(autoFitAnalyses, StringComparer.OrdinalIgnoreCase);
             foreach (var entry in loaded) combined[entry.Key] = entry.Value;
-            bool hasVideoSamples = combined.Values.Any(analysis => analysis.Samples.Count > 0);
-            bool hasMouseSamples = combined.Values.Any(analysis =>
+
+            var unique = combined.DistinctBy(entry => entry.Value.ContentHash)
+                .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
+            var analyses = unique.Values.Select(entry => entry.Analysis).ToArray();
+            int duplicateCount = combined.Count - unique.Count;
+            bool hasVideoSamples = analyses.Any(analysis => analysis.Samples.Count > 0);
+            bool hasMouseSamples = analyses.Any(analysis =>
                 analysis.MouseSpeedSampleCount > 0 && analysis.AverageMouseSpeed > 0);
             if (!hasVideoSamples && !hasMouseSamples)
             {
                 autoFitStatus.Text = "이 파일에 자동맞춤에 사용할 샘플이 없습니다.";
                 return;
             }
-            CorrectionSettings applied = CaptureCorrectionSettings().FitTo(combined.Values.ToArray());
+            CorrectionSettings applied = CaptureCorrectionSettings().FitTo(analyses);
             ApplyCorrectionSettings(applied);
-            autoFitAnalyses.Clear();
-            foreach (var entry in combined) autoFitAnalyses.Add(entry.Key, entry.Value);
+            autoFitAnalyses = unique;
             string videoSettings = hasVideoSamples
                 ? $"밝기  임곗값 {applied.DarkThreshold} · 필터 감도 {applied.BrightnessStrength}%\n" +
                     $"색상  {CalmFilter.ColorFilterModes.Names[applied.ColorModeIndex]}"
@@ -201,8 +207,10 @@ public sealed partial class MainForm
             string mouseSettings = hasMouseSamples
                 ? $"마우스  절대 감도 {applied.MouseSensitivity}% · 최대 {applied.MouseMaximumSpeed:N0} counts/s"
                 : "마우스  샘플 없음";
-            autoFitSummary.Text = $"최근 자동맞춤\n누적 {autoFitAnalyses.Count}개 · 파일별 동일 가중 평균\n{videoSettings}\n{mouseSettings}";
-            autoFitStatus.Text = "분석 결과를 적용했습니다.";
+            autoFitSummary.Text = $"최근 자동맞춤\n누적 {autoFitAnalyses.Count}개 · 결과별 동일 가중 평균\n{videoSettings}\n{mouseSettings}";
+            autoFitStatus.Text = duplicateCount == 0
+                ? "분석 결과를 적용했습니다."
+                : $"중복 {duplicateCount}개를 제외하고 적용했습니다.";
         }
         catch (Exception exception)
         {
@@ -269,6 +277,23 @@ public sealed partial class MainForm
     private sealed record AnalysisReport(string Path, string DisplayName)
     {
         public override string ToString() => DisplayName;
+    }
+
+    private sealed record AutoFitAnalysis(VideoAnalysis Analysis, string ContentHash)
+    {
+        public static AutoFitAnalysis Load(string path)
+        {
+            VideoAnalysis analysis = VideoAnalysisFile.Load(path);
+            // Exported copies and refreshed FOV labels can contain the same recorded measurements.
+            byte[] content = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                analysis.FilePath,
+                analysis.DurationSeconds,
+                analysis.MouseSpeedUnit,
+                analysis.Samples
+            });
+            return new AutoFitAnalysis(analysis, Convert.ToHexString(SHA256.HashData(content)));
+        }
     }
 
     private void SaveCurrentSettings() => RunSettingsAction("현재 보정 설정 저장", () =>
