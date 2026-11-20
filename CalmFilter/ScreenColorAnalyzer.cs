@@ -39,6 +39,7 @@ internal static class ScreenColorAnalyzer
         int shadowCount = 0;
         int highlightCount = 0;
         int totalCount = 0;
+        double saturationSum = 0;
 
         // 테두리와 타이틀바 영향을 줄이기 위해 화면 안쪽 90%를 분석한다.
         int marginX = sample.Width / 20;
@@ -59,6 +60,7 @@ internal static class ScreenColorAnalyzer
             // 검은 여백, 회색 HUD, 흰 자막은 대표 색상 계산에서 제외한다.
             if (luminance is < 18 or > 238 || chroma < 12) continue;
             colorPixels.Add(color);
+            saturationSum += chroma / (double)max;
             int key = ((color.R >> 5) << 6) | ((color.G >> 5) << 3) | (color.B >> 5);
             colorBuckets.TryGetValue(key, out var bucket);
             colorBuckets[key] = (bucket.Count + 1, bucket.Red + color.R, bucket.Green + color.G, bucket.Blue + color.B);
@@ -69,9 +71,7 @@ internal static class ScreenColorAnalyzer
         double red = colorPixels.Count > 0 ? colorPixels.Average(c => c.R) : brightness;
         double green = colorPixels.Count > 0 ? colorPixels.Average(c => c.G) : brightness;
         double blue = colorPixels.Count > 0 ? colorPixels.Average(c => c.B) : brightness;
-        double saturation = colorPixels.Count == 0 ? 0 : colorPixels.Average(c =>
-            (Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B))) /
-            Math.Max(1, (int)Math.Max(c.R, Math.Max(c.G, c.B))));
+        double saturation = colorPixels.Count == 0 ? 0 : saturationSum / colorPixels.Count;
 
         Color dominant = Color.FromArgb((int)red, (int)green, (int)blue);
         double confidence = 0;

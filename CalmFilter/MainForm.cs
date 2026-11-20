@@ -10,7 +10,7 @@ public sealed class MainForm : UserControl
     private readonly ComboBox colorMode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 210 };
     private readonly Button refreshButton = new() { Text = "창 새로고침", AutoSize = true };
     private readonly TrackBar strength = new() { Minimum = 0, Maximum = 100, Value = 55, TickFrequency = 10, Width = 280 };
-    private readonly NumericUpDown darkThreshold = new() { Minimum = 20, Maximum = 140, Value = 75, Width = 80 };
+    private readonly NumericUpDown darkThreshold = new() { Minimum = 0, Maximum = 255, Value = 75, Width = 80 };
     private readonly CheckBox referencePoint = new() { Text = "화면 중앙 고정 기준점 표시", Checked = true, AutoSize = true };
     private readonly Button toggleButton = new() { Text = "색상 필터 켜기 (F7)", AutoSize = true };
     private readonly Button saveButton = new() { Text = "설정 저장", AutoSize = true };
@@ -32,7 +32,7 @@ public sealed class MainForm : UserControl
         BackColor = Color.White;
         Font = new Font("Segoe UI", 10F);
 
-        colorMode.Items.AddRange(new object[] { "자동 균형", "어두운 장면 밝힘", "블루라이트 감소", "따뜻한 색상 고정" });
+        colorMode.Items.AddRange(ColorFilterModes.Names.ToArray());
         colorMode.SelectedIndex = 0;
         BuildInterface();
         LoadSettings();
@@ -228,15 +228,26 @@ public sealed class MainForm : UserControl
     private (Color Color, double Opacity, string Description) CalculateFilter(SceneColorInfo scene)
     {
         double amount = strength.Value / 100.0;
-        string mode = colorMode.SelectedItem?.ToString() ?? "자동 균형";
-        if (mode == "따뜻한 색상 고정") return (Color.FromArgb(255, 205, 145), 0.04 + amount * 0.15, "따뜻한 색상");
-        if (mode == "블루라이트 감소") return (Color.FromArgb(255, 190, 115), 0.04 + amount * 0.18, "청색 감소");
-        bool dark = scene.Brightness < (double)darkThreshold.Value || scene.ShadowRatio > 0.58;
-        if (mode == "어두운 장면 밝힘" || dark)
+        var mode = (ColorFilterMode)Math.Max(0, colorMode.SelectedIndex);
+        double threshold = (double)darkThreshold.Value;
+        double darkness = Math.Clamp((threshold - scene.Brightness) / Math.Max(20, threshold), 0, 1);
+        if (mode == ColorFilterMode.FixedWarm) return (Color.FromArgb(255, 205, 145), 0.04 + amount * 0.15, "따뜻한 색상");
+        if (mode == ColorFilterMode.ReduceBlueLight)
         {
-            double darkness = Math.Clamp(((double)darkThreshold.Value - scene.Brightness) / Math.Max(20, (double)darkThreshold.Value), 0, 1);
-            return (Color.FromArgb(255, 239, 210), 0.03 + amount * (0.07 + darkness * 0.11), dark ? "암부 밝기·색온도 보정" : "약한 암부 보정");
+            var blueFilter = (Color.FromArgb(255, 190, 115), 0.04 + amount * 0.18, "청색 감소");
+            return IntegratedMode ? LiftDarkTint(blueFilter, amount, darkness) : blueFilter;
         }
+        if (mode == ColorFilterMode.NeutralGray) return (Color.FromArgb(128, 128, 128), 0.02 + amount * 0.16, "중립 회색");
+        if (mode == ColorFilterMode.ReduceGlare) return ReduceGlare(scene, amount);
+        if (mode is ColorFilterMode.BalanceRed or ColorFilterMode.BalanceGreen or ColorFilterMode.BalanceMagenta)
+            return LiftDarkTint(BalanceTint(mode, scene, amount), amount, darkness);
+
+        bool dark = scene.Brightness < threshold || scene.ShadowRatio > 0.58;
+        if (mode == ColorFilterMode.LiftShadows || dark)
+            return (Color.FromArgb(255, 239, 210), 0.03 + amount * (0.07 + darkness * 0.11), dark ? "암부 밝기·색온도 보정" : "약한 암부 보정");
+        ColorFilterMode tint = ColorFilterModes.Recommend(scene.Red, scene.Green, scene.Blue);
+        if (scene.Saturation > 0.16 && tint is (ColorFilterMode.BalanceRed or ColorFilterMode.BalanceGreen or ColorFilterMode.BalanceMagenta))
+            return BalanceTint(tint, scene, amount);
         if (scene.BlueBias > 12 && scene.Saturation > 0.16)
         {
             double blueAmount = Math.Clamp(scene.BlueBias / 45.0, 0, 1);
@@ -247,10 +258,39 @@ public sealed class MainForm : UserControl
         return (Color.FromArgb(246, 228, 198), 0.025 + amount * 0.04, "중립 유지");
     }
 
+    private static (Color Color, double Opacity, string Description) ReduceGlare(SceneColorInfo scene, double amount)
+    {
+        double highlights = Math.Clamp(Math.Max((scene.Brightness - 145) / 100, scene.HighlightRatio), 0, 1);
+        return (Color.Black, 0.02 + amount * (0.04 + highlights * 0.16), "눈부심 완화");
+    }
+
+    private static (Color Color, double Opacity, string Description) BalanceTint(ColorFilterMode mode, SceneColorInfo scene, double amount)
+    {
+        var (tint, channelBias) = mode switch
+        {
+            ColorFilterMode.BalanceRed => (Color.FromArgb(145, 217, 222), scene.Red - Math.Max(scene.Green, scene.Blue)),
+            ColorFilterMode.BalanceGreen => (Color.FromArgb(224, 157, 212), scene.Green - Math.Max(scene.Red, scene.Blue)),
+            _ => (Color.FromArgb(156, 221, 156), Math.Min(scene.Red, scene.Blue) - scene.Green)
+        };
+        double bias = Math.Clamp(channelBias / 70, 0, 1);
+        return (tint, 0.02 + amount * (0.04 + 0.14 * bias), ColorFilterModes.Names[(int)mode]);
+    }
+
+    private static (Color Color, double Opacity, string Description) LiftDarkTint(
+        (Color Color, double Opacity, string Description) filter, double amount, double darkness)
+    {
+        if (darkness <= 0) return filter;
+        return (BlendColor(filter.Color, Color.White, darkness * 0.6),
+            filter.Opacity + amount * darkness * 0.06, filter.Description);
+    }
+
     private static string ClassifyScene(SceneColorInfo scene)
     {
         if (scene.ShadowRatio > 0.65 || scene.Brightness < 58) return "매우 어두운 장면";
         if (scene.HighlightRatio > 0.35 || scene.Brightness > 190) return "고휘도 장면";
+        ColorFilterMode tint = ColorFilterModes.Recommend(scene.Red, scene.Green, scene.Blue);
+        if (scene.Saturation > 0.18 && tint == ColorFilterMode.BalanceMagenta) return "보라색이 강한 장면";
+        if (scene.Saturation > 0.18 && tint == ColorFilterMode.BalanceGreen) return "녹색이 강한 장면";
         if (scene.BlueBias > 18 && scene.Saturation > 0.18) return "차가운 청색 장면";
         if (scene.WarmBias > 18 && scene.Saturation > 0.18) return "따뜻한 적색 장면";
         if (scene.Saturation < 0.12) return "저채도/회색 장면";

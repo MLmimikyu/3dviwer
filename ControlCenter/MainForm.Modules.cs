@@ -92,6 +92,8 @@ public sealed partial class MainForm
     {
         const string description = "미완성 기능입니다. 담당 개발자가 구현한 뒤 이 영역에 연결됩니다.";
         PopulatePlugin("fov", fovModuleHost, "FOV 보정", description);
-        PopulatePlugin("auto-fit", autoFitModuleHost, "자동맞춤", description);
+        autoFitModuleCard.Visible = modules.ContainsKey("auto-fit") && targetPicker.SelectedItem is WindowChoice;
+        if (modules.ContainsKey("auto-fit"))
+            PopulatePlugin("auto-fit", autoFitModuleHost, "자동맞춤 모듈", description);
     }
 }
