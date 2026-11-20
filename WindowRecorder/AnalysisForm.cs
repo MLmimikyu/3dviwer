@@ -175,7 +175,7 @@ internal sealed class AnalysisForm : Form
             Text = $"밝기 평균/분산 {analysis.AverageBrightness:0.0} / {analysis.BrightnessVariance:0.0}   ·   " +
                    $"B {analysis.AverageBlue:0.0}/{analysis.BlueVariance:0.0}  G {analysis.AverageGreen:0.0}/{analysis.GreenVariance:0.0}  R {analysis.AverageRed:0.0}/{analysis.RedVariance:0.0}\n" +
                    (analysis.MouseSpeedSampleCount > 0
-                       ? $"마우스 속도 평균/분산 {analysis.AverageMouseSpeed:0.0} / {analysis.MouseSpeedVariance:0.0} {analysis.MouseSpeedUnit} (n={analysis.MouseSpeedSampleCount})"
+                       ? $"마우스 평균 {analysis.AverageMouseSpeed:0.0} {analysis.MouseSpeedUnit} · 분산 {analysis.MouseSpeedVariance:0.0} ({analysis.MouseSpeedUnit})² (n={analysis.MouseSpeedSampleCount})"
                        : "마우스 기록 없음")
         };
         analysisToolTip.SetToolTip(stats, statsDescription);
@@ -344,14 +344,15 @@ internal sealed class AnalysisForm : Form
                 MessageBox.Show(this, "이 영상 옆에서 마우스 속도 기록 파일을 찾지 못했습니다.", "속도 기록 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            IReadOnlyList<(double Time, double Speed)>? speeds;
-            try { speeds = RecordingSidecars.ReadMouseSpeeds(sidecar); }
+            RecordingSidecars.MouseSpeedRecording recording;
+            try { recording = RecordingSidecars.ReadMouseSpeedRecording(sidecar); }
             catch (Exception ex)
             {
                 MessageBox.Show(this, $"마우스 속도 기록을 읽지 못했습니다.\n\n{ex.Message}", "기록 읽기 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            if (speeds is null || speeds.Count == 0)
+            var speeds = recording.Samples;
+            if (speeds.Length == 0)
             {
                 MessageBox.Show(this, "마우스 속도 기록이 비어 있습니다.", "속도 기록 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
@@ -361,7 +362,7 @@ internal sealed class AnalysisForm : Form
             exportButton.Text = "그래프 영상 만드는 중…";
             try
             {
-                await Task.Run(() => MouseSpeedVideoExporter.Export(analysis.FilePath, dialog.FileName, speeds, speedUnit: analysis.MouseSpeedUnit));
+                await Task.Run(() => MouseSpeedVideoExporter.Export(analysis.FilePath, dialog.FileName, speeds, speedUnit: recording.Unit));
                 MessageBox.Show(this, $"속도 그래프 영상을 저장했습니다.\n\n{dialog.FileName}", "완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
