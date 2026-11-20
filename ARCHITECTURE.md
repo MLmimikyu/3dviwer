@@ -58,13 +58,12 @@ flowchart TB
 | 자동 저장 분석 결과 | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports\<영상 이름>.<변경 확인 키 앞 16자리>.analysis.json` | 영상과 입력 기록의 상태에 맞춰 앱이 이름 생성. 같은 상태의 유효한 결과는 재사용 |
 | 수동 내보내기 분석 결과 | 같은 `reports` 폴더에 `<영상 이름>.analysis.json` 제안 | 내보낼 위치와 파일명은 사용자가 지정 |
 | 분석 캐시 | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\cache\<경로 해시 64자리>.analysis.json` | 결과 파일 이름·절대 경로와 변경 확인 키를 기록. 최대 100개 참조 |
-| 마우스 속도 그래프 영상 | 원본 영상 폴더, `<영상 이름>_speed-graph.mp4` | 결과창에서 내보낼 때 저장 창으로 위치·파일명 변경 가능 |
 | 통합 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` | 데이터 탭에서 수동 저장. 불러올 때 이 파일을 먼저 확인 |
 | 단독 CalmFilter 설정 | `%LOCALAPPDATA%\CalmFilter\settings.json` | 단독 화면 보정 화면에서 저장하고 시작할 때 읽음 |
 | 추가 DLL과 빌드 산출물 | 실행 파일 옆 `Modules\*.dll`. 기본 디버그 실행 파일은 `ControlCenter\bin\x64\Debug\net8.0-windows\win-x64\ControlCenter.exe` | 앱 시작 시 DLL 검색. 빌드 설정과 배포 경로에 따라 실행 폴더가 달라짐 |
 | 저장소 제공 샘플 | `<저장소>\test-videos\` | 데이터 탭의 테스트 영상 폴더 버튼은 실행 위치의 상위 폴더에서 이 디렉터리 검색 |
 
-[수동 결과 저장](WindowRecorder/MainForm.cs#L358) · [속도 그래프 저장](WindowRecorder/AnalysisForm.cs#L316) · [통합 설정 경로](ControlCenter/MainForm.Settings.cs#L7) · [단독 설정 경로](CalmFilter/MainForm.cs#L322) · [DLL 검색](ControlCenter/MainForm.Modules.cs#L35) · [테스트 영상 폴더](ControlCenter/MainForm.cs#L383)
+[수동 결과 저장](WindowRecorder/MainForm.cs#L358) · [통합 설정 경로](ControlCenter/MainForm.Settings.cs#L7) · [단독 설정 경로](CalmFilter/MainForm.cs#L322) · [DLL 검색](ControlCenter/MainForm.Modules.cs#L35) · [테스트 영상 폴더](ControlCenter/MainForm.cs#L383)
 
 ```text
 <사용자가 선택한 녹화 폴더>/
@@ -142,7 +141,6 @@ Git에서 관리하는 소스, 프로젝트 설정, 문서, 테스트 자료입�
 │   ├── VideoAnalysis.cs                   영상 샘플·통계·구간 결과 모델
 │   ├── VideoAnalysisFile.cs               분석 JSON 읽기·쓰기와 형식 검증
 │   ├── VideoAnalysisCache.cs              영상·입력 파일 확인과 로컬 결과 재사용
-│   ├── MouseSpeedVideoExporter.cs          마우스 속도 그래프를 영상에 합성
 │   ├── AnalysisForm.cs                     위험도 타임라인과 분석 결과 UI
 │   └── README.md                           녹화·분석 사용법
 ├── Shared/                                 여러 프로젝트에서 컴파일하는 공통 소스
@@ -306,7 +304,7 @@ flowchart TB
 | 입력 지연 | 입력 후 0.8초 이내에 처음으로 이동 `≥ 3`, 회전 `≥ 4`, 흔들림 `≥ 8` 중 하나에 도달한 샘플 | `30 × clamp((지연 ms − 50) / 200, 0, 1)` 가산. 입력과 화면 변화의 시점으로 추정한 값 |
 | 반복 움직임 | 최근 2초의 움직임 활성 비율과 28점 이상의 국소 피크 개수 | 반복 점수 `clamp(18 × (피크 수 − 1) + 55 × 활성 비율, 0, 100)`. 최종 위험도는 현재 점수, 시간 감쇠 피크의 88%, 구간 평균에 반복 점수의 38%를 더한 값 중 최댓값 |
 
-최종 점수는 0–100으로 제한합니다. 55점 이상이 0.35초 이상 이어지는 구간을 위험 구간으로 기록합니다. 입력 기록이 없는 일반 영상도 같은 화면 분석을 거치며, 입력 기록에서 계산하는 값은 자료가 있을 때 반영합니다. 결과창은 샘플을 시간축에 그립니다. 좁은 그래프에 샘플이 많을 때는 픽셀 구간별 최솟값·최댓값을 살려 짧은 봉우리가 보이게 합니다. 마우스 속도 그래프 영상은 원본 프레임 위에 최근 8초의 속도를 그려 별도 MP4로 저장합니다. [지연과 반복 보정](WindowRecorder/VideoAnalyzer.cs#L215) · [위험 구간](WindowRecorder/VideoAnalyzer.cs#L190) · [결과창](WindowRecorder/AnalysisForm.cs) · [속도 그래프 내보내기](WindowRecorder/MouseSpeedVideoExporter.cs#L8)
+최종 점수는 0–100으로 제한합니다. 55점 이상이 0.35초 이상 이어지는 구간을 위험 구간으로 기록합니다. 입력 기록이 없는 일반 영상도 같은 화면 분석을 거치며, 입력 기록에서 계산하는 값은 자료가 있을 때 반영합니다. 결과창은 샘플을 시간축에 그립니다. 좁은 그래프에 샘플이 많을 때는 픽셀 구간별 최솟값·최댓값을 살려 짧은 봉우리가 보이게 합니다. [지연과 반복 보정](WindowRecorder/VideoAnalyzer.cs#L215) · [위험 구간](WindowRecorder/VideoAnalyzer.cs#L190) · [결과창](WindowRecorder/AnalysisForm.cs)
 
 ### 캐시가 재분석 여부를 결정하는 방식
 

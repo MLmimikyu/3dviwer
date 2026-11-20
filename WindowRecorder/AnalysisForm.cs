@@ -319,63 +319,6 @@ internal sealed class AnalysisForm : Form
         openButton.Enabled = IsVideoPath(analysis.FilePath);
         openButton.Click += (_, _) => OpenVideo(this, analysis.FilePath);
 
-        var exportButton = ActionButton("마우스 속도 그래프 영상 만들기", primary: true);
-        exportButton.Enabled = analysis.MouseSpeedSampleCount > 0;
-        exportButton.Click += async (_, _) =>
-        {
-            if (!File.Exists(analysis.FilePath))
-            {
-                MessageBox.Show(this, "원본 영상 파일을 찾지 못했습니다.", "영상 파일 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            using var dialog = new SaveFileDialog
-            {
-                Filter = "MP4 동영상 (*.mp4)|*.mp4",
-                DefaultExt = "mp4",
-                AddExtension = true,
-                FileName = Path.GetFileNameWithoutExtension(analysis.FilePath) + "_speed-graph.mp4",
-                InitialDirectory = Path.GetDirectoryName(analysis.FilePath),
-                OverwritePrompt = true
-            };
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            string sidecar = RecordingSidecars.MouseSpeedPath(analysis.FilePath);
-            if (!File.Exists(sidecar))
-            {
-                MessageBox.Show(this, "이 영상 옆에서 마우스 속도 기록 파일을 찾지 못했습니다.", "속도 기록 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            RecordingSidecars.MouseSpeedRecording recording;
-            try { recording = RecordingSidecars.ReadMouseSpeedRecording(sidecar); }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, $"마우스 속도 기록을 읽지 못했습니다.\n\n{ex.Message}", "기록 읽기 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
-            var speeds = recording.Samples;
-            if (speeds.Length == 0)
-            {
-                MessageBox.Show(this, "마우스 속도 기록이 비어 있습니다.", "속도 기록 없음", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            exportButton.Enabled = false;
-            exportButton.Text = "그래프 영상 만드는 중…";
-            try
-            {
-                await Task.Run(() => MouseSpeedVideoExporter.Export(analysis.FilePath, dialog.FileName, speeds, speedUnit: recording.Unit));
-                MessageBox.Show(this, $"속도 그래프 영상을 저장했습니다.\n\n{dialog.FileName}", "완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, $"그래프 영상을 만들지 못했습니다.\n\n{ex.Message}", "내보내기 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            finally
-            {
-                exportButton.Enabled = true;
-                exportButton.Text = "마우스 속도 그래프 영상 만들기";
-            }
-        };
-
         var actionLayout = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         actionLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         actionLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -399,7 +342,6 @@ internal sealed class AnalysisForm : Form
             Margin = Padding.Empty
         };
         buttons.Controls.Add(openButton);
-        buttons.Controls.Add(exportButton);
         actionLayout.Controls.Add(buttons, 1, 0);
         return actionLayout;
     }

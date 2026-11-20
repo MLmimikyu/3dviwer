@@ -18,9 +18,6 @@ internal static class RecordingSidecars
     internal static double[]? ReadInputEvents(string sidecarPath) =>
         JsonSerializer.Deserialize<double[]>(File.ReadAllText(sidecarPath));
 
-    internal static (double Time, double Speed)[]? ReadMouseSpeeds(string sidecarPath) =>
-        ReadMouseSpeedRecording(sidecarPath).Samples;
-
     internal static MouseSpeedRecording ReadMouseSpeedRecording(string sidecarPath)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(sidecarPath));
