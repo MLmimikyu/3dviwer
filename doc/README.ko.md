@@ -1,12 +1,12 @@
 # ■ MOTION SICKNESS
 
-[English](README.md) · **한국어**
+[English](../README.md) · **한국어**
 
 **3D Viewer · Windows 통합 제어 센터**
 
 게임 창의 밝기·색상과 마우스 움직임을 보정합니다. 녹화하거나 불러온 영상에서 3D 멀미 위험도를 분석하고, 저장된 결과를 모아 보정값을 맞출 수 있습니다.
 
-[실행](#실행)　·　[통합보정](#통합보정)　·　[녹화](#녹화)　·　[자동맞춤](#자동맞춤)　·　[데이터](#데이터)
+[실행](#실행) · [통합보정](#통합보정) · [녹화](#녹화) · [자동맞춤](#자동맞춤) · [데이터](#데이터) · [문서](#문서)
 
 ```mermaid
 flowchart LR
@@ -22,10 +22,10 @@ flowchart LR
 
 ## 실행
 
-**Windows x64 · .NET 8 SDK** 환경에서 저장소 루트를 열고 실행합니다. 첫 빌드에서 NuGet 패키지를 복원합니다.
+Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 엽니다. 배치 파일이 FOV 모듈을 빌드하고 통합 제어 센터를 실행합니다. 첫 빌드에서 NuGet 패키지를 복원합니다.
 
 ```powershell
-dotnet run --project .\ControlCenter\ControlCenter.csproj -p:Platform=x64
+.\src\Run-ControlCenter.cmd
 ```
 
 ## 통합보정
@@ -36,6 +36,7 @@ dotnet run --project .\ControlCenter\ControlCenter.csproj -p:Platform=x64
 | --- | --- |
 | 화면 보정 | 밝기 보정 강도, 밝기 판정 기준, 색상 모드, 중앙 기준점 |
 | 마우스 보정 | 절대 속도 상한, 절대 감도, 부드러움 |
+| FOV 보정 | 비네트 강도, 모니터 크기, 시청 거리 |
 
 ## 녹화
 
@@ -57,6 +58,15 @@ dotnet run --project .\ControlCenter\ControlCenter.csproj -p:Platform=x64
 
 새 분석 JSON의 FOV 값은 현재 **보통 · 0점**입니다. 저장된 JSON에 FOV 결과가 있으면 파일의 값을 읽습니다.
 
-## 개발 문서
+## 문서
 
-[앱 구조와 분석 흐름](ARCHITECTURE.md) · [통합 제어 센터와 모듈 연결](ControlCenter/README.md) · [누적 자동맞춤 설계](ControlCenter/AUTO_FIT_OPTIONS.md)
+| 주제 | 문서 |
+| --- | --- |
+| 시작하기 | [사용 설명서](USER_GUIDE.md) |
+| 통합 제어 센터 | [통합 UI와 모듈 연결](guides/CONTROL_CENTER.md) |
+| 보정 | [화면](guides/CALM_FILTER.md) · [마우스](guides/MOUSE_SMOOTHER.md) · [FOV](guides/FOV_CORRECTION.md) |
+| 녹화와 데이터 | [창 녹화기](guides/WINDOW_RECORDER.md) · [개인정보 저장](guides/PRIVACY_STORAGE.md) |
+| 설계 | [아키텍처](ARCHITECTURE.md) · [누적 자동맞춤 설계](AUTO_FIT_OPTIONS.md) · [Calm Filter 설계도](calmfilter_architecture.svg) |
+| 명세 | [Calm Filter 명세서 PDF](Calm_Filter_Specification.pdf) |
+
+실행 프로젝트는 [`src/`](../src/)에 있고 테스트 영상은 루트의 [`test-videos/`](../test-videos/)에서 찾을 수 있습니다.

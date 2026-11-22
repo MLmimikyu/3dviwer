@@ -1,6 +1,10 @@
-# PrivacyStorage (FR-27, FR-28)
+# ■ 로컬 데이터 · PrivacyStorage
 
-3D 멀미 감지 프로젝트의 앱들이 함께 쓰는 로컬 데이터 저장 및 개인정보 관리 코드입니다. .NET 8 기본 라이브러리만 사용하며 추가 NuGet 패키지가 필요 없습니다.
+[프로젝트 홈](../../README.md) · [사용 설명서](../USER_GUIDE.md) · [아키텍처](../ARCHITECTURE.md)
+
+로컬 저장, 녹화 동의와 보존 기간을 관리하는 별도 코드입니다. .NET 8 기본 라이브러리를 사용합니다.
+
+## 기능
 
 | 요구사항 | 구현 |
 | --- | --- |
@@ -37,10 +41,6 @@ mouseLog.RecordDelta(dx, dy, elapsedSeconds);   // 훅 안에서 호출해도 �
 mouseLog.Dispose();                             // 남은 기록 저장
 ```
 
-## 테스트
+## 소스
 
-```powershell
-dotnet run --project ..\..\Tests\PrivacyStorageTests\PrivacyStorageTests.csproj
-```
-
-GitHub Actions(`.github/workflows/build.yml`)가 Windows + .NET 8에서 이 테스트와 세 앱의 빌드를 실행합니다.
+[로컬 저장소](../../src/PrivacyStorage/LocalDataStore.cs) · [동의와 보존 기간](../../src/PrivacyStorage/PrivacyManager.cs) · [마우스 속도 로그](../../src/PrivacyStorage/MouseSpeedLogger.cs)

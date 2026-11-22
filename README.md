@@ -1,12 +1,12 @@
 # ■ MOTION SICKNESS
 
-**English** · [한국어](README.ko.md)
+**English** · [한국어](doc/README.ko.md)
 
 **3D Viewer · Windows Control Center**
 
 Adjust a game window's brightness, color, and mouse response. Analyze recorded or imported video to estimate 3D motion sickness risk, then use saved reports to tune your settings.
 
-[Run](#run)　·　[Corrections](#corrections)　·　[Recording](#recording)　·　[Auto-fit](#auto-fit)　·　[Data](#data)
+[Run](#run) · [Corrections](#corrections) · [Recording](#recording) · [Auto-fit](#auto-fit) · [Data](#data) · [Documentation](#documentation)
 
 ```mermaid
 flowchart LR
@@ -22,10 +22,10 @@ flowchart LR
 
 ## Run
 
-Run the following command from the repository root on **Windows x64** with the **.NET 8 SDK**. The first build restores NuGet packages.
+On **Windows** with the **.NET 8 x64 SDK**, open `src/Run-ControlCenter.cmd`. The script builds the FOV module and starts Control Center. The first build restores NuGet packages.
 
 ```powershell
-dotnet run --project .\ControlCenter\ControlCenter.csproj -p:Platform=x64
+.\src\Run-ControlCenter.cmd
 ```
 
 ## Corrections
@@ -36,6 +36,7 @@ Select a **Target Window (대상 창)** and use **Enable All (전체 ON)** to tu
 | --- | --- |
 | Display | Brightness correction strength, brightness threshold, color mode, center marker |
 | Mouse | Absolute speed limit, absolute sensitivity, smoothing |
+| FOV | Vignette strength, monitor size, and viewing distance |
 
 ## Recording
 
@@ -57,6 +58,15 @@ Use **Analyze Existing Video (기존 영상 분석)** in the **Data (데이터)*
 
 New reports currently use **Normal (보통) · 0** for FOV. When a saved report includes an FOV result, the app reads that value.
 
-## Developer docs (Korean)
+## Documentation
 
-[App architecture and analysis workflow](ARCHITECTURE.md) · [Control Center and modules](ControlCenter/README.md) · [Cumulative auto-fit design](ControlCenter/AUTO_FIT_OPTIONS.md)
+| Topic | Guide |
+| --- | --- |
+| Getting started | [Korean README](doc/README.ko.md) · [User guide](doc/USER_GUIDE.md) |
+| Control Center | [Integrated UI and modules](doc/guides/CONTROL_CENTER.md) |
+| Corrections | [Display](doc/guides/CALM_FILTER.md) · [Mouse](doc/guides/MOUSE_SMOOTHER.md) · [FOV](doc/guides/FOV_CORRECTION.md) |
+| Recording and data | [Window Recorder](doc/guides/WINDOW_RECORDER.md) · [Privacy Storage](doc/guides/PRIVACY_STORAGE.md) |
+| Design | [Architecture](doc/ARCHITECTURE.md) · [Auto-fit options](doc/AUTO_FIT_OPTIONS.md) · [Calm Filter diagram](doc/calmfilter_architecture.svg) |
+| Requirements | [Calm Filter specification (PDF)](doc/Calm_Filter_Specification.pdf) |
+
+The runnable projects are in [`src/`](src/), and the sample recordings are in [`test-videos/`](test-videos/).

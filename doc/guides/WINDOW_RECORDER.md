@@ -1,14 +1,14 @@
-# 창 녹화기
+# ■ 창 녹화와 분석 · Window Recorder
 
-Windows에서 선택한 창을 MP4(H.264)로 녹화하는 C# WinForms 프로그램입니다.
+[프로젝트 홈](../../README.md) · [사용 설명서](../USER_GUIDE.md) · [아키텍처](../ARCHITECTURE.md)
+
+Windows에서 선택한 창을 MP4(H.264)로 녹화하고, 영상의 움직임과 밝기 변화로 위험도 타임라인을 만듭니다.
 
 ## 기능
 
 - 특정 창 선택 및 목록 새로고침
 - 마우스 커서 포함 여부 선택
-- `F8`: 녹화 시작
-- `F9`: 일시정지/계속
-- `F10`: 녹화 정지 및 MP4 저장
+- 단독 앱에서 `F8`로 녹화 시작, `F9`로 일시정지·계속, `F10`으로 녹화 정지 및 저장
 - 화면 버튼으로 시작, 일시정지, 정지
 - 녹화 완료 직후 로컬 자동 분석
 - 카메라 이동, 회전, 흔들림, 밝기 급변 기반의 3D 멀미 위험도
@@ -18,7 +18,7 @@ Windows에서 선택한 창을 MP4(H.264)로 녹화하는 C# WinForms 프로그�
 - 입력 시각과 화면 반응을 비교한 인풋렉 추정 및 위험도 반영
 - 반복 프레임과 순간 멈춤을 이용한 화면 랙 감지 및 위험도 반영
 - 기존 MP4 파일 수동 분석
-- 녹화 중 마우스 이동 방향 저장
+- 입력 시각과 시간별 마우스 속도 저장
 - 영상 분석 결과를 JSON으로 저장하고 다시 열기
 - 원본과 입력 기록이 같은 영상의 분석 결과를 로컬 캐시에서 다시 열기
 
@@ -26,17 +26,19 @@ Windows에서 선택한 창을 MP4(H.264)로 녹화하는 C# WinForms 프로그�
 
 ## 실행
 
+통합 제어 센터에서는 **녹화** 탭을 엽니다. 단독 실행은 저장소 루트에서 아래 명령을 사용합니다.
+
 ```powershell
-dotnet run --project .\WindowRecorder.csproj
+dotnet run --project .\src\WindowRecorder\WindowRecorder.csproj -p:Platform=x64
 ```
 
 ## 배포 파일 만들기
 
 ```powershell
-dotnet publish .\WindowRecorder.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+dotnet publish .\src\WindowRecorder\WindowRecorder.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-출력은 `bin\x64\Release\net8.0-windows\win-x64\publish`에 생성됩니다.
+출력은 `src\WindowRecorder\bin\x64\Release\net8.0-windows\win-x64\publish`에 생성됩니다.
 
 ## 참고
 
@@ -48,7 +50,7 @@ dotnet publish .\WindowRecorder.csproj -c Release -r win-x64 --self-contained tr
 
 ## 테스트 영상
 
-저장소의 `test-videos/recording-2026-10-15-13-13-51.mp4`를 **기존 MP4 분석** 버튼으로 불러오면 분석 기능을 시험할 수 있습니다.
+**데이터 → 기존 영상 분석**에서 `test-videos/recording-2026-10-15-13-13-51.mp4`를 열어 분석 기능을 시험합니다. [테스트 영상 폴더](../../test-videos/)
 
 ## 분석 JSON의 FOV 값
 

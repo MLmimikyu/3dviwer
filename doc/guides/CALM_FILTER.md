@@ -1,8 +1,10 @@
-# Calm Filter MVP
+# ■ 화면 보정 · Calm Filter
 
-`Calm_Filter_Requirement_Analysis.pdf`를 바탕으로 만든 별도 Windows 앱입니다.
+[프로젝트 홈](../../README.md) · [사용 설명서](../USER_GUIDE.md) · [아키텍처](../ARCHITECTURE.md)
 
-## 구현 기능
+대상 창의 밝기와 색상을 읽어 색조 오버레이와 화면 중앙 기준점을 표시합니다. [Calm Filter 명세서](../Calm_Filter_Specification.pdf)
+
+## 기능
 
 밝기 기준은 8-bit RGB의 Rec. 601 luma(`0.299R + 0.587G + 0.114B`, 0–255)입니다. 창 가운데 90%를 96px 너비로 축소해 측정하고, 가장 어두운 픽셀과 밝은 픽셀 각 5%를 제외한 평균으로 계산합니다. WindowRecorder도 같은 정의와 전처리를 사용하므로 화면 보정의 어두운 장면 기준과 녹화 분석의 밝기 통계가 같은 척도를 씁니다.
 
@@ -20,8 +22,10 @@
 
 ## 실행
 
+통합 제어 센터에서는 **통합보정 → 화면 보정**을 엽니다. 단독으로 실행하려면 저장소 루트에서 아래 명령을 실행합니다.
+
 ```powershell
-dotnet run --project .\CalmFilter.csproj -p:Platform=x64
+dotnet run --project .\src\CalmFilter\CalmFilter.csproj -p:Platform=x64
 ```
 
 전체 화면 독점 모드는 지원하지 않습니다. 게임을 창 모드 또는 테두리 없는 창 모드로 실행하세요.

@@ -1,10 +1,10 @@
 **/bin/
 **/obj/
 .dotnet-cli/
-WindowRecorder/portable-publish/
-CalmFilter/portable-publish/
-CalmFilter/color-publish/
-MouseSmootherWindows/publish/
+src/WindowRecorder/portable-publish/
+src/CalmFilter/portable-publish/
+src/CalmFilter/color-publish/
+src/MouseSmootherWindows/publish/
 tmp/
 WindowRecorder-singlefile-broken.exe
 *.user
