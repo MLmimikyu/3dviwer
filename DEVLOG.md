@@ -10,3 +10,11 @@
 - [`b1fe555`](https://github.com/MLmimikyu/3dviwer/commit/b1fe555e7b54bb34da4f88c841b0639e96046f93) Add push dev log workflow — wiseman
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/6266ac4ba2fa^...b1fe555e7b54)
+
+## 2026-11-22 20:59 KST · `master` · MLmimikyu
+
+- [`6266ac4`](https://github.com/MLmimikyu/3dviwer/commit/6266ac4ba2fa187f372ea0fe9297ef128ff9f9f0) Add FOV vignette correction module — wiseman
+- [`b1fe555`](https://github.com/MLmimikyu/3dviwer/commit/b1fe555e7b54bb34da4f88c841b0639e96046f93) Add push dev log workflow — wiseman
+- [`0c52902`](https://github.com/MLmimikyu/3dviwer/commit/0c52902f0597d3df5e315affb1012ff6dcf1bce9) Merge FOV correction and reduce mouse stutter — MLmimikyu
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/be01ef2c4f4a...0c52902f0597)
