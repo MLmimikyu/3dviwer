@@ -18,3 +18,9 @@
 - [`0c52902`](https://github.com/MLmimikyu/3dviwer/commit/0c52902f0597d3df5e315affb1012ff6dcf1bce9) Merge FOV correction and reduce mouse stutter — MLmimikyu
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/be01ef2c4f4a...0c52902f0597)
+
+## 2026-11-23 02:41 KST · `master` · sungshen
+
+- [`2cb1063`](https://github.com/MLmimikyu/3dviwer/commit/2cb1063ed48aafc79fa71d98a898f9c085cd28b1) Organize source and documentation and add Windows launcher — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/0c52902f0597...2cb1063ed48a)
