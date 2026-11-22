@@ -21,6 +21,7 @@ internal sealed class MouseSmootherEngine : IDisposable
     private double pendingY;
     private double speedBudget;
     private double lastBudgetTime;
+    private double lastPhysicalInputTime;
     private double outputSpeed;
     private double rightDiagnosticRemaining;
     private double maxSpeed = 5000;
@@ -70,6 +71,7 @@ internal sealed class MouseSmootherEngine : IDisposable
                 ClearPending();
                 rightDiagnosticRemaining = 0;
                 lastBudgetTime = clock.Elapsed.TotalSeconds;
+                lastPhysicalInputTime = lastBudgetTime;
             }
         }
     }
@@ -102,6 +104,7 @@ internal sealed class MouseSmootherEngine : IDisposable
             rightDiagnosticRemaining = 0;
             outputFailed = false;
             lastBudgetTime = clock.Elapsed.TotalSeconds;
+            lastPhysicalInputTime = lastBudgetTime;
             active = true;
         }
     }
@@ -120,6 +123,7 @@ internal sealed class MouseSmootherEngine : IDisposable
             ClearPending();
             rightDiagnosticRemaining = 0;
             lastBudgetTime = clock.Elapsed.TotalSeconds;
+            lastPhysicalInputTime = lastBudgetTime;
         }
         if (releaseX != 0 || releaseY != 0) EmitMovement(releaseX, releaseY, destination);
     }
@@ -139,10 +143,13 @@ internal sealed class MouseSmootherEngine : IDisposable
         int cancelX = 0;
         int cancelY = 0;
         IntPtr destination = IntPtr.Zero;
+        bool directLowLatencyPath = false;
 
         lock (sync)
         {
             double now = clock.Elapsed.TotalSeconds;
+            double inputElapsed = Math.Clamp(now - lastPhysicalInputTime, 0.0005, MaxCatchUpSeconds);
+            lastPhysicalInputTime = now;
             if (!active || !IsTargetForeground())
             {
                 speedBudget = 0;
@@ -156,12 +163,35 @@ internal sealed class MouseSmootherEngine : IDisposable
             double inputDistance = Math.Sqrt((double)dx * dx + (double)dy * dy);
             if (inputDistance <= 0) return;
 
-            // Do not pass any portion through directly. The game already got
-            // the physical input, so cancel the whole delta and queue it once.
-            // The output thread then spends the shared speed budget on queued
-            // movement, including while new physical movement keeps arriving.
-            cancelX = -dx;
-            cancelY = -dy;
+            // At 0% smoothing with neutral sensitivity, keep normal movement on
+            // the physical input path. Cancelling and replaying every packet at
+            // 240 Hz quantizes the motion and feels like input stutter.
+            double queuedDistance = Math.Sqrt(pendingX * pendingX + pendingY * pendingY);
+            if (smoothing == 0 && sensitivity == 100 && queuedDistance < 0.5)
+            {
+                double allowedDistance = maxSpeed * inputElapsed;
+                if (inputDistance <= allowedDistance)
+                    return;
+
+                double keepRatio = allowedDistance / inputDistance;
+                cancelX = (int)Math.Round(dx * (keepRatio - 1), MidpointRounding.AwayFromZero);
+                cancelY = (int)Math.Round(dy * (keepRatio - 1), MidpointRounding.AwayFromZero);
+                directLowLatencyPath = true;
+            }
+            else
+            {
+                // The game already received the physical input. Cancel it and
+                // queue one corrected copy for smoothed or scaled playback.
+                cancelX = -dx;
+                cancelY = -dy;
+            }
+        }
+
+        if (directLowLatencyPath)
+        {
+            if ((cancelX != 0 || cancelY != 0) && !EmitMovement(cancelX, cancelY, destination))
+                outputFailed = true;
+            return;
         }
 
         if (!EmitMovement(cancelX, cancelY, destination))

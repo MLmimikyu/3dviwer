@@ -131,7 +131,7 @@ public sealed partial class MainForm
         mouseToggleButton.Location = new Point(16, 209);
         mouseCard.Controls.Add(mouseToggleButton);
 
-        var fovCard = NewCard(430, 108);
+        var fovCard = NewCard(430, 420);
         fovCard.Controls.Add(fovModuleHost);
 
         correctionContent.Padding = new Padding(8, 1, 8, 4);

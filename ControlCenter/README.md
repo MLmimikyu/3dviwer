@@ -8,6 +8,7 @@
 
 - **통합보정**: 화면 보정, 마우스 보정, FOV 섹션이 차례로 펼쳐집니다. 각 섹션 제목으로 설정을 접고 펼칠 수 있습니다.
 - **화면 보정**과 **마우스 보정**: 현재 동작합니다.
+- **FOV**: 시야각 보정 모듈(`FovCorrection`)로 구현되어 있습니다. 동적 시야 제한(비네트)과 권장 게임 FOV 계산을 제공합니다. 자세한 내용은 `FovCorrection/README.md`를 보세요.
 - **자동맞춤**에서 저장된 분석 결과를 목록에서 선택하면 밝기, 색상, 마우스 설정을 적용합니다. 적용한 분석 파일명과 보정값은 대상 창을 바꿀 때까지 표시됩니다. 설정을 HEX 문자열로 가져오거나 내보낼 수도 있습니다.
 - **데이터**에서 저장된 영상 분석 JSON을 열면 기존 결과창이 그대로 표시됩니다. 분석 결과는 기본적으로 `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports`에 저장합니다. 같은 영상의 결과를 찾는 캐시는 `analysis\cache`에 최근 100개 참조를 보관합니다. 현재 보정 설정은 `settings\current.json`에 저장합니다.
 - **녹화**에서 새 영상의 마우스 이동 방향을 기록합니다.
@@ -58,6 +59,7 @@ public sealed class FovModule : IControlCenterModule, IControlCenterCorrectionMo
 저장소 루트에서 실행합니다. 이미 실행 중인 이전 버전은 닫은 뒤 실행하세요.
 
 ```powershell
+dotnet build .\FovCorrection\FovCorrection.csproj -p:Platform=x64
 dotnet run --project .\ControlCenter\ControlCenter.csproj -p:Platform=x64
 ```
 
@@ -70,3 +72,5 @@ dotnet run --project .\ControlCenter\ControlCenter.csproj -p:Platform=x64
 밝기·RGB 평균과 밝기·마우스 속도 분산은 샘플이 있는 고유 결과끼리 동일한 가중치로 평균한 뒤 기존 보정식을 적용합니다. 마우스 속도 단위가 서로 다른 결과는 함께 적용하지 않습니다. 읽기 실패 시 새 목록은 반영하지 않습니다.
 
 학습률 기반 적응, 영상 길이와 멀미 정도에 따른 가중치의 추후 옵션은 [누적 자동맞춤 설계안](AUTO_FIT_OPTIONS.md)에 정리되어 있습니다.
+
+첫 줄은 FOV 모듈을 빌드해 `Modules` 폴더에 넣습니다. 건너뛰면 FOV 슬롯이 미완성으로 표시됩니다.
