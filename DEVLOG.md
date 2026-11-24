@@ -24,3 +24,10 @@
 - [`2cb1063`](https://github.com/MLmimikyu/3dviwer/commit/2cb1063ed48aafc79fa71d98a898f9c085cd28b1) Organize source and documentation and add Windows launcher — Shin Seong
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/0c52902f0597...2cb1063ed48a)
+
+## 2026-11-24 16:42 KST · `master` · MLmimikyu
+
+- [`86d7c9b`](https://github.com/MLmimikyu/3dviwer/commit/86d7c9b55e392d4c5b82038398886dd6921659e4) Remove zero-smoothing camera stutter — MLmimikyu
+- [`0a74e14`](https://github.com/MLmimikyu/3dviwer/commit/0a74e14163fc130da38c16961c4371eb38fad70f) Preserve mouse burst speed in low-latency mode — MLmimikyu
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/2cb1063ed48a...0a74e14163fc)
