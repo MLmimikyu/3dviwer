@@ -163,19 +163,20 @@ internal sealed class MouseSmootherEngine : IDisposable
             double inputDistance = Math.Sqrt((double)dx * dx + (double)dy * dy);
             if (inputDistance <= 0) return;
 
-            // At 0% smoothing with neutral sensitivity, keep normal movement on
-            // the physical input path. Cancelling and replaying every packet at
-            // 240 Hz quantizes the motion and feels like input stutter.
+            // At 0% smoothing, apply sensitivity and the speed cap immediately
+            // on the physical input path. Cancelling every packet and replaying
+            // it at 240 Hz quantizes camera motion and feels like input stutter.
             double queuedDistance = Math.Sqrt(pendingX * pendingX + pendingY * pendingY);
-            if (smoothing == 0 && sensitivity == 100 && queuedDistance < 0.5)
+            if (smoothing == 0 && queuedDistance < 0.5)
             {
+                double scale = sensitivity / 100.0;
                 double allowedDistance = maxSpeed * inputElapsed;
-                if (inputDistance <= allowedDistance)
-                    return;
-
-                double keepRatio = allowedDistance / inputDistance;
-                cancelX = (int)Math.Round(dx * (keepRatio - 1), MidpointRounding.AwayFromZero);
-                cancelY = (int)Math.Round(dy * (keepRatio - 1), MidpointRounding.AwayFromZero);
+                double desiredDistance = Math.Min(inputDistance * scale, allowedDistance);
+                double desiredRatio = desiredDistance / inputDistance;
+                cancelX = (int)Math.Round(dx * (desiredRatio - 1), MidpointRounding.AwayFromZero);
+                cancelY = (int)Math.Round(dy * (desiredRatio - 1), MidpointRounding.AwayFromZero);
+                speedBudget = 0;
+                outputSpeed = 0;
                 directLowLatencyPath = true;
             }
             else
