@@ -170,12 +170,16 @@ internal sealed class MouseSmootherEngine : IDisposable
             if (smoothing == 0 && queuedDistance < 0.5)
             {
                 double scale = sensitivity / 100.0;
-                double allowedDistance = maxSpeed * inputElapsed;
+                // Reuse unused allowance from earlier packets. Limiting every
+                // packet to maxSpeed * packetInterval discards short bursts when
+                // a high-polling mouse delivers several packets close together,
+                // which makes the whole camera motion feel artificially slow.
+                double allowedDistance = Math.Max(speedBudget, maxSpeed * inputElapsed);
                 double desiredDistance = Math.Min(inputDistance * scale, allowedDistance);
                 double desiredRatio = desiredDistance / inputDistance;
                 cancelX = (int)Math.Round(dx * (desiredRatio - 1), MidpointRounding.AwayFromZero);
                 cancelY = (int)Math.Round(dy * (desiredRatio - 1), MidpointRounding.AwayFromZero);
-                speedBudget = 0;
+                speedBudget = Math.Max(0, speedBudget - desiredDistance);
                 outputSpeed = 0;
                 directLowLatencyPath = true;
             }
