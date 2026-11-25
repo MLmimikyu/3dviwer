@@ -5,7 +5,7 @@ public sealed partial class MainForm
     private Control BuildTitleBar()
     {
         var bar = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Margin = Padding.Empty };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(12, 0, 7, 0), BackColor = Color.Transparent };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Padding = new Padding(12, 0, 7, 0), BackColor = Color.Transparent };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 27));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
@@ -68,11 +68,11 @@ public sealed partial class MainForm
 
     private Control BuildTabs()
     {
-        var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(7, 4, 7, 4), BackColor = Color.Transparent };
-        string[] labels = ["통합보정", "녹화", "자동맞춤", "데이터"];
+        var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Padding = new Padding(7, 4, 7, 4), BackColor = Color.Transparent };
+        string[] labels = ["통합보정", "녹화", "자동맞춤", "데이터", "기록"];
         for (int i = 0; i < labels.Length; i++)
         {
-            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
             int index = i;
             var button = new Button { Text = labels[i], Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 49, 74), ForeColor = TextMain, Font = new Font(UiFont, 10F, FontStyle.Bold), Margin = new Padding(2, 1, 2, 1), Enabled = true, Cursor = Cursors.Hand };
             button.UseVisualStyleBackColor = false;
@@ -91,6 +91,7 @@ public sealed partial class MainForm
         pages[1] = recordingPage;
         pages[2] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false, Padding = new Padding(14) };
         pages[3] = dataPage;
+        pages[HistoryTabIndex] = historyPage;
         foreach (var page in pages) drawer.Controls.Add(page);
     }
 

@@ -6,7 +6,7 @@
 
 게임 창의 밝기·색상과 마우스 움직임을 보정합니다. 녹화하거나 불러온 영상에서 3D 멀미 위험도를 분석하고, 저장된 결과를 모아 보정값을 맞출 수 있습니다.
 
-[실행](#실행) · [통합보정](#통합보정) · [녹화](#녹화) · [자동맞춤](#자동맞춤) · [데이터](#데이터) · [문서](#문서)
+[실행](#실행) · [통합보정](#통합보정) · [녹화](#녹화) · [자동맞춤](#자동맞춤) · [데이터](#데이터) · [기록](#기록) · [문서](#문서)
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 �
 
 ## 통합보정
 
-**대상 창**을 선택한 뒤 **전체 ON**으로 보정을 켜거나 각 항목을 따로 조정합니다.
+**대상 창**을 선택한 뒤 **전체 ON**으로 보정을 켜거나 각 항목을 따로 조정합니다. 페이지는 스크롤로 내려 볼 수 있고, 항목마다 **기본값으로** 버튼이 있습니다.
 
 | 항목 | 조절할 수 있는 값 |
 | --- | --- |
@@ -55,8 +55,13 @@ Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 �
 | 녹화 MP4, `.inputs.json`, `.mouse-speed.json` | 녹화할 때 선택한 폴더 |
 | 자동 저장 분석 JSON | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports` |
 | 현재 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` |
+| 설정 변경 기록 | `%LOCALAPPDATA%\MotionSicknessDetector\history\history-yyyy-MM-dd.jsonl` |
 
 새 분석 JSON의 FOV 값은 현재 **보통 · 0점**입니다. 저장된 JSON에 FOV 결과가 있으면 파일의 값을 읽습니다.
+
+## 기록
+
+**기록** 탭은 실제로 게임에 적용된 설정을 최근 순으로 보여줍니다. 보정을 켜면 그때 적용되는 수치 전체가 한 줄로 남고, 켜진 동안 바꾼 설정은 바꾸기 시작한 시각과 함께 `5,000 → 3,000 px/s (-2,000)`처럼 남습니다. 슬라이더를 끌면 값이 멈춘 뒤 한 줄만 남습니다. 보정이 꺼진 동안 바꾼 값, 화면에 실제로 나타나는 값, 앱을 켤 때의 값은 기록하지 않습니다. 기록은 탭에서 삭제하기 전까지 이 PC에 남습니다. [설정 변경 기록](guides/CORRECTION_HISTORY.md)
 
 ## 문서
 
@@ -65,7 +70,7 @@ Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 �
 | 시작하기 | [사용 설명서](USER_GUIDE.md) |
 | 통합 제어 센터 | [통합 UI와 모듈 연결](guides/CONTROL_CENTER.md) |
 | 보정 | [화면](guides/CALM_FILTER.md) · [마우스](guides/MOUSE_SMOOTHER.md) · [FOV](guides/FOV_CORRECTION.md) |
-| 녹화와 데이터 | [창 녹화기](guides/WINDOW_RECORDER.md) · [개인정보 저장](guides/PRIVACY_STORAGE.md) |
+| 녹화와 데이터 | [창 녹화기](guides/WINDOW_RECORDER.md) · [설정 변경 기록](guides/CORRECTION_HISTORY.md) · [개인정보 저장](guides/PRIVACY_STORAGE.md) |
 | 설계 | [아키텍처](ARCHITECTURE.md) · [누적 자동맞춤 설계](AUTO_FIT_OPTIONS.md) · [Calm Filter 설계도](calmfilter_architecture.svg) |
 | 명세 | [Calm Filter 명세서 PDF](Calm_Filter_Specification.pdf) |
 

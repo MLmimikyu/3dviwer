@@ -6,7 +6,7 @@
 
 Adjust a game window's brightness, color, and mouse response. Analyze recorded or imported video to estimate 3D motion sickness risk, then use saved reports to tune your settings.
 
-[Run](#run) · [Corrections](#corrections) · [Recording](#recording) · [Auto-fit](#auto-fit) · [Data](#data) · [Documentation](#documentation)
+[Run](#run) · [Corrections](#corrections) · [Recording](#recording) · [Auto-fit](#auto-fit) · [Data](#data) · [History](#history) · [Documentation](#documentation)
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ On **Windows** with the **.NET 8 x64 SDK**, open `src/Run-ControlCenter.cmd`. Th
 
 ## Corrections
 
-Select a **Target Window (대상 창)** and use **Enable All (전체 ON)** to turn on corrections. Open the **Corrections (통합보정)** tab to adjust each setting individually.
+Select a **Target Window (대상 창)** and use **Enable All (전체 ON)** to turn on corrections. Open the **Corrections (통합보정)** tab to adjust each setting individually; the page scrolls, and each section has a **Reset (기본값으로)** button.
 
 | Correction | Adjustable settings |
 | --- | --- |
@@ -55,8 +55,13 @@ Use **Analyze Existing Video (기존 영상 분석)** in the **Data (데이터)*
 | Recording MP4, `.inputs.json`, `.mouse-speed.json` | Folder selected when recording |
 | Automatically saved analysis reports | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports` |
 | Current correction settings | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` |
+| Settings change history | `%LOCALAPPDATA%\MotionSicknessDetector\history\history-yyyy-MM-dd.jsonl` |
 
 New reports currently use **Normal (보통) · 0** for FOV. When a saved report includes an FOV result, the app reads that value.
+
+## History
+
+The **History (기록)** tab lists, newest first, the settings that actually reached the game. Switching a correction on records every value it starts with. A change made while that correction is on records the time it started and the value in the app's own units, for example `5,000 → 3,000 px/s (-2,000)`. A slider drag is recorded once, after the value stops moving. Changes made while a correction is off, values on screen, and the values the app starts with are not recorded. History stays on this PC until you delete it in the tab.
 
 ## Documentation
 
@@ -65,7 +70,7 @@ New reports currently use **Normal (보통) · 0** for FOV. When a saved report 
 | Getting started | [Korean README](doc/README.ko.md) · [User guide](doc/USER_GUIDE.md) |
 | Control Center | [Integrated UI and modules](doc/guides/CONTROL_CENTER.md) |
 | Corrections | [Display](doc/guides/CALM_FILTER.md) · [Mouse](doc/guides/MOUSE_SMOOTHER.md) · [FOV](doc/guides/FOV_CORRECTION.md) |
-| Recording and data | [Window Recorder](doc/guides/WINDOW_RECORDER.md) · [Privacy Storage](doc/guides/PRIVACY_STORAGE.md) |
+| Recording and data | [Window Recorder](doc/guides/WINDOW_RECORDER.md) · [Settings history](doc/guides/CORRECTION_HISTORY.md) · [Privacy Storage](doc/guides/PRIVACY_STORAGE.md) |
 | Design | [Architecture](doc/ARCHITECTURE.md) · [Auto-fit options](doc/AUTO_FIT_OPTIONS.md) · [Calm Filter diagram](doc/calmfilter_architecture.svg) |
 | Requirements | [Calm Filter specification (PDF)](doc/Calm_Filter_Specification.pdf) |
 

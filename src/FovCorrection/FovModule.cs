@@ -3,7 +3,7 @@ using ControlCenter.Modules;
 namespace FovCorrection;
 
 /// <summary>Fills the Control Center's "fov" slot with the dynamic field-of-view (vignette) correction.</summary>
-public sealed class FovModule : IControlCenterModule, IControlCenterCorrectionModule
+public sealed class FovModule : IControlCenterModule, IControlCenterCorrectionModule, IControlCenterMetricsModule
 {
     private readonly FovSettings settings = FovSettings.Load();
     private readonly FovEngine engine;
@@ -24,4 +24,12 @@ public sealed class FovModule : IControlCenterModule, IControlCenterCorrectionMo
         engine.SetTarget(context.TargetWindowHandle ?? IntPtr.Zero);
         return new FovView(engine, settings, context.TargetWindowHandle);
     }
+
+    public IReadOnlyList<ControlCenterMetric> GetSettingMetrics() =>
+    [
+        new("fov.max", "최대 시야 축소", settings.MaxRestrictionPercent, "%"),
+        new("fov.speed", "최대 효과 속도", settings.FullEffectSpeed, "px/s"),
+        new("fov.base", "기본 비네트", settings.BaseRestrictionPercent, "%"),
+        new("fov.keys", "이동 키 반영", settings.ReactToMovementKeys ? 1 : 0, "", settings.ReactToMovementKeys ? "켜짐" : "꺼짐")
+    ];
 }

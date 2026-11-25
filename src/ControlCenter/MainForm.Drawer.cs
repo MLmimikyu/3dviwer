@@ -6,7 +6,7 @@ public sealed partial class MainForm
 {
     private void OpenTab(int index)
     {
-        if (index < 0 || index > 3 || (index < 2 && targetPicker.SelectedItem is not WindowChoice)) return;
+        if (index < 0 || index >= pages.Length || (index < 2 && targetPicker.SelectedItem is not WindowChoice)) return;
         if (drawerOpen && selectedTab == index) { CollapseDrawer(); return; }
         drawerAnimationTimer.Stop();
         revealingSectionsSequentially = false;
@@ -26,6 +26,7 @@ public sealed partial class MainForm
         drawerPopup.BringToFront();
         if (index == 0) BeginIntegratedReveal();
         if (index == 2) RefreshAutoFitReports();
+        if (index == HistoryTabIndex) RefreshHistoryView();
     }
 
     private void CollapseDrawer()
@@ -62,7 +63,7 @@ public sealed partial class MainForm
     private int GetDrawerHeight()
     {
         if (large) return ExpandedHeight();
-        return selectedTab == 0 ? 740 : 590;
+        return selectedTab switch { 0 => 740, HistoryTabIndex => 720, _ => 590 };
     }
 
     private static int ExpandedHeight() => Math.Max(500, Screen.PrimaryScreen?.WorkingArea.Height - 30 ?? 760);

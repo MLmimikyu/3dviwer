@@ -19,7 +19,7 @@ dotnet run --project .\src\ControlCenter\ControlCenter.csproj -p:Platform=x64 --
 
 1. 게임이나 앱을 창 모드 또는 테두리 없는 창 모드로 엽니다.
 2. 제어 센터의 **대상 창**에서 해당 창을 고릅니다. 목록에 없으면 새로고침 버튼을 누릅니다.
-3. **전체 ON**으로 보정을 켜거나 **통합보정**에서 화면, 마우스, FOV 보정을 개별로 설정합니다.
+3. **전체 ON**으로 보정을 켜거나 **통합보정**에서 화면, 마우스, FOV 보정을 개별로 설정합니다. 페이지는 스크롤로 내려 볼 수 있고, 각 항목의 **기본값으로**를 누르면 처음 값으로 돌아갑니다. 스크롤할 때 슬라이더 위에서 휠을 굴려도 값은 바뀌지 않습니다.
 
 ## 녹화와 기존 영상 분석
 
@@ -33,6 +33,12 @@ dotnet run --project .\src\ControlCenter\ControlCenter.csproj -p:Platform=x64 --
 2. **데이터 → 현재 설정 JSON 저장**으로 현재 보정값을 저장합니다. **설정 JSON 불러오기**로 적용합니다.
 3. 보정값을 문자열로 공유하려면 **자동맞춤**에서 **HEX 내보내기** 또는 **HEX 가져오기**를 사용합니다.
 
+## 설정 변경 기록
+
+1. 보정을 켜면 그때 적용되는 수치가 한 줄로 남습니다. 켜진 동안 설정을 바꾸면 바꾸기 시작한 시각과 `이전 값 → 새 값 (변화량)`이 한 줄로 남습니다. 꺼진 동안 바꾼 값은 다음에 켤 때의 수치에 나타납니다.
+2. **기록**에서 날짜별로 최근 순 목록을 봅니다.
+3. 기록을 지우려면 **기록 삭제**를 누릅니다. 삭제한 기록은 되돌릴 수 없습니다. [설정 변경 기록](guides/CORRECTION_HISTORY.md)
+
 ## 파일 위치
 
 | 파일 | 위치 |
@@ -41,6 +47,7 @@ dotnet run --project .\src\ControlCenter\ControlCenter.csproj -p:Platform=x64 --
 | 자동 저장 분석 결과 | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports` |
 | 현재 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` |
 | FOV 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\fov-settings.json` |
+| 설정 변경 기록 | `%LOCALAPPDATA%\MotionSicknessDetector\history\` |
 
 ## 기능별 문서
 
@@ -49,3 +56,4 @@ dotnet run --project .\src\ControlCenter\ControlCenter.csproj -p:Platform=x64 --
 | 제어 센터 | [통합 UI와 모듈](guides/CONTROL_CENTER.md) |
 | 실시간 보정 | [화면](guides/CALM_FILTER.md) · [마우스](guides/MOUSE_SMOOTHER.md) · [FOV](guides/FOV_CORRECTION.md) |
 | 녹화와 분석 | [창 녹화기](guides/WINDOW_RECORDER.md) |
+| 설정 변경 기록 | [기록 탭과 저장 형식](guides/CORRECTION_HISTORY.md) |

@@ -20,10 +20,10 @@ public sealed partial class MainForm : Form
     private readonly Label targetMessage = new() { AutoSize = true, ForeColor = TextMuted, Font = new Font(UiFont, 9.5F) };
     private readonly Button refreshButton = new() { Text = "↻", Width = 34, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
     private readonly Button correctionToggle = new() { Text = "전체 ON", Width = 146, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Enabled = false, UseVisualStyleBackColor = false, AccessibleName = "모든 보정 켜기", TextAlign = ContentAlignment.MiddleCenter, Margin = Padding.Empty, Padding = Padding.Empty };
-    private readonly Button[] tabs = new Button[4];
+    private readonly Button[] tabs = new Button[5];
     private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = TransparentSurface, Visible = false, Margin = Padding.Empty };
     private readonly Form drawerPopup = new() { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, BackColor = TransparentSurface, TransparencyKey = TransparentSurface, TopMost = true };
-    private readonly Panel[] pages = new Panel[4];
+    private readonly Panel[] pages = new Panel[5];
     private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
     private readonly List<AccordionSection> integratedSections = new();
     private readonly Panel fovModuleHost = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
@@ -113,6 +113,7 @@ public sealed partial class MainForm : Form
         BuildRecordingPage();
         BuildAutoFitPage();
         BuildDataPage();
+        BuildHistoryPage();
         LoadModules();
         PopulatePluginViews();
 
@@ -128,6 +129,7 @@ public sealed partial class MainForm : Form
         mouseCorrection = new(() => mouse.IsActive, mouse.SetCorrectionActive);
         BindEvents();
         InitializeDeveloperTools();
+        InitializeHistory();
     }
 
     private void BindEvents()
@@ -206,6 +208,8 @@ public sealed partial class MainForm : Form
             drawerAnimationTimer.Stop();
             drawerPopup.Close();
             SetAllCorrections(false);
+            historyTimer.Stop();
+            RecordHistoryTick(flushPending: true);
             foreach (var view in pluginViews.Values) view.Dispose();
         };
     }

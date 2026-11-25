@@ -70,6 +70,7 @@ WinForms와 Win32 호출, `win-x64` 패키지 조합은 Windows x64를 배포 �
 | 통합 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` | 데이터 탭에서 수동 저장. 불러올 때 이 파일을 먼저 확인 |
 | 단독 CalmFilter 설정 | `%LOCALAPPDATA%\CalmFilter\settings.json` | 단독 화면 보정 화면에서 저장하고 시작할 때 읽음 |
 | FOV 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\fov-settings.json` | FOV 화면에서 조정할 때 저장 |
+| 설정 변경 기록 | `%LOCALAPPDATA%\MotionSicknessDetector\history\history-yyyy-MM-dd.jsonl` | 설정이 바뀔 때만 하루 단위 파일에 한 줄 추가. 기록 탭에서 삭제 |
 | 추가 DLL과 빌드 산출물 | 실행 파일 옆 `Modules\*.dll`. 기본 디버그 실행 파일은 `src\ControlCenter\bin\x64\Debug\net8.0-windows\win-x64\ControlCenter.exe` | 앱 시작 시 DLL 검색. 빌드 설정과 배포 경로에 따라 실행 폴더가 달라짐 |
 | 저장소 제공 샘플 | `<저장소>\test-videos\` | 데이터 탭의 테스트 영상 폴더 버튼은 실행 위치의 상위 폴더에서 이 디렉터리 검색 |
 
@@ -83,6 +84,8 @@ WinForms와 Win32 호출, `win-x64` 패키지 조합은 Windows x64를 배포 �
 
 %LOCALAPPDATA%/MotionSicknessDetector/
 ├── fov-settings.json
+├── history/                            설정 변경 기록 (하루 한 파일)
+│   └── history-2026-11-26.jsonl
 ├── analysis/
 │   ├── reports/                        자동맞춤 목록에 읽히는 분석 결과
 │   │   ├── 게임.<키 16자리>.analysis.json
