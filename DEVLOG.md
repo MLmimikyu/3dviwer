@@ -40,3 +40,11 @@
 - [`45d3be9`](https://github.com/MLmimikyu/3dviwer/commit/45d3be99c3b2deaa9da80e261d18563e526e6808) Add settings change history tab — wiseman
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/4ea2f57718d4^...45d3be99c3b2)
+
+## 2026-11-26 03:19 KST · `docs/architecture-overview` · enter1st
+
+> 새 브랜치
+
+- [`7cd8aea`](https://github.com/MLmimikyu/3dviwer/commit/7cd8aea85c9417a5fc7fb4e875269a49bfe2bb43) Add architecture overview — wiseman
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/commit/7cd8aea85c94)
