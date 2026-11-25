@@ -24,7 +24,7 @@ public sealed partial class MainForm : Form
     private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = TransparentSurface, Visible = false, Margin = Padding.Empty };
     private readonly Form drawerPopup = new() { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, BackColor = TransparentSurface, TransparencyKey = TransparentSurface, TopMost = true };
     private readonly Panel[] pages = new Panel[4];
-    private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = false, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
+    private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
     private readonly List<AccordionSection> integratedSections = new();
     private readonly Panel fovModuleHost = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
     private readonly Panel autoFitModuleCard = NewCard(430, 160);

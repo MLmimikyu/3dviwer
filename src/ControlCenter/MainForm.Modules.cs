@@ -70,6 +70,7 @@ public sealed partial class MainForm
                 view.AccessibleName = module.DisplayName;
                 host.Controls.Add(view);
                 pluginViews[id] = view;
+                RouteWheelToIntegratedPage(view);
                 return;
             }
             catch (Exception exception)

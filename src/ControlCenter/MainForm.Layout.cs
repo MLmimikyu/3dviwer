@@ -5,7 +5,7 @@ public sealed partial class MainForm
     private Control BuildTitleBar()
     {
         var bar = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Margin = Padding.Empty };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Padding = new Padding(12, 0, 7, 0), BackColor = Color.Transparent };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(12, 0, 7, 0), BackColor = Color.Transparent };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 27));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
@@ -107,6 +107,16 @@ public sealed partial class MainForm
         brightnessCard.Controls.Add(referencePoint);
         brightnessCard.Controls.Add(colorFilterButton);
         colorFilterButton.Location = new Point(16, 178);
+        var resetScreen = QuietButton("기본값으로");
+        resetScreen.Location = new Point(310, 178);
+        resetScreen.Click += (_, _) => ApplyCorrectionSettings(CaptureCorrectionSettings() with
+        {
+            BrightnessStrength = CorrectionSettings.Defaults.BrightnessStrength,
+            DarkThreshold = CorrectionSettings.Defaults.DarkThreshold,
+            ColorModeIndex = CorrectionSettings.Defaults.ColorModeIndex,
+            ShowReferencePoint = CorrectionSettings.Defaults.ShowReferencePoint
+        });
+        brightnessCard.Controls.Add(resetScreen);
 
         var mouseCard = NewCard(430, 257);
         mouseCard.Controls.Add(CardTitle("마우스 절대 속도 제한"));
@@ -130,6 +140,15 @@ public sealed partial class MainForm
         mouseCard.Controls.Add(mouseSpeedValue);
         mouseToggleButton.Location = new Point(16, 209);
         mouseCard.Controls.Add(mouseToggleButton);
+        var resetMouse = QuietButton("기본값으로");
+        resetMouse.Location = new Point(310, 209);
+        resetMouse.Click += (_, _) => ApplyCorrectionSettings(CaptureCorrectionSettings() with
+        {
+            MouseMaximumSpeed = CorrectionSettings.Defaults.MouseMaximumSpeed,
+            MouseSensitivity = CorrectionSettings.Defaults.MouseSensitivity,
+            MouseSmoothing = CorrectionSettings.Defaults.MouseSmoothing
+        });
+        mouseCard.Controls.Add(resetMouse);
 
         var fovCard = NewCard(430, 420);
         fovCard.Controls.Add(fovModuleHost);
@@ -138,6 +157,7 @@ public sealed partial class MainForm
         correctionContent.Controls.Add(CreateAccordionSection("화면 보정", brightnessCard));
         correctionContent.Controls.Add(CreateAccordionSection("마우스 보정", mouseCard));
         correctionContent.Controls.Add(CreateAccordionSection("FOV", fovCard));
+        RouteWheelToIntegratedPage(correctionContent);
         pages[0].Controls.Add(correctionContent);
     }
 
@@ -232,6 +252,26 @@ public sealed partial class MainForm
         var panel = new Panel { Width = 430, Height = 32, BackColor = Color.Transparent, Margin = new Padding(3, 3, 3, 1) };
         panel.Controls.Add(new Label { Text = title, AutoSize = true, ForeColor = TextMain, Font = new Font(UiFont, 11.5F, FontStyle.Bold), Location = new Point(2, 0), BackColor = Color.Transparent });
         return panel;
+    }
+
+    private readonly HashSet<Control> wheelRoutedControls = new();
+
+    /// <summary>
+    /// Sliders and number boxes change their value on the mouse wheel, so scrolling the page over one would
+    /// silently change a correction. Inside the integrated page the wheel scrolls the page instead.
+    /// </summary>
+    private void RouteWheelToIntegratedPage(Control root)
+    {
+        foreach (Control child in root.Controls) RouteWheelToIntegratedPage(child);
+        if (root is not (TrackBar or NumericUpDown) || !wheelRoutedControls.Add(root)) return;
+        root.MouseWheel += (_, e) =>
+        {
+            if (e is HandledMouseEventArgs handled) handled.Handled = true;
+            int step = Math.Max(1, SystemInformation.MouseWheelScrollLines) * 16 * e.Delta / 120;
+            int top = Math.Max(0, -correctionContent.AutoScrollPosition.Y - step);
+            correctionContent.AutoScrollPosition = new Point(0, top);
+        };
+        root.Disposed += (_, _) => wheelRoutedControls.Remove(root);
     }
 
     private static void AddRow(Control card, string label, Control control, int top)

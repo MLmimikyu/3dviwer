@@ -21,6 +21,13 @@ internal sealed record CorrectionSettings
         WriteIndented = true
     };
 
+    /// <summary>Values the Control Center starts with; "기본값으로" restores them.</summary>
+    internal static CorrectionSettings Defaults { get; } = new()
+    {
+        BrightnessStrength = 55, DarkThreshold = 75, ColorModeIndex = 0, ShowReferencePoint = true,
+        MouseMaximumSpeed = 5000, MouseSensitivity = 100, MouseSmoothing = 0
+    };
+
     [JsonRequired]
     public int Version { get; init; } = FormatVersion;
     public required int BrightnessStrength { get; init; }

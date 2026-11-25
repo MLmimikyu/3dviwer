@@ -58,6 +58,15 @@ internal sealed class FovView : UserControl
         toggleButton.FlatAppearance.BorderSize = 0;
 
         Controls.Add(new Label { Text = "동적 시야 제한", AutoSize = true, ForeColor = Accent, Font = TitleFont, Location = new Point(2, 0), BackColor = Color.Transparent });
+        var resetButton = new Button
+        {
+            Text = "기본값으로", Size = new Size(96, 26), Location = new Point(296, 0), FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(31, 49, 74), ForeColor = TextMain, Font = SmallFont, Cursor = Cursors.Hand, UseVisualStyleBackColor = false
+        };
+        resetButton.FlatAppearance.BorderSize = 0;
+        resetButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(42, 67, 98);
+        resetButton.Click += (_, _) => ResetCorrectionDefaults();
+        Controls.Add(resetButton);
         AddSliderRow("최대 시야 축소", maxRestriction, maxValue, 30);
         AddSliderRow("최대 효과 속도", fullEffectSpeed, speedValue, 78);
         AddSliderRow("기본 비네트", baseRestriction, baseValue, 126);
@@ -95,6 +104,16 @@ internal sealed class FovView : UserControl
         UpdateValueLabels();
         UpdateFovResult();
         RefreshState();
+    }
+
+    /// <summary>Restores the vignette settings. The monitor size and distance describe the user's desk, so they stay.</summary>
+    private void ResetCorrectionDefaults()
+    {
+        var defaults = new FovSettings();
+        maxRestriction.Value = Math.Clamp(defaults.MaxRestrictionPercent, maxRestriction.Minimum, maxRestriction.Maximum);
+        fullEffectSpeed.Value = Math.Clamp(defaults.FullEffectSpeed, fullEffectSpeed.Minimum, fullEffectSpeed.Maximum);
+        baseRestriction.Value = Math.Clamp(defaults.BaseRestrictionPercent, baseRestriction.Minimum, baseRestriction.Maximum);
+        movementKeys.Checked = defaults.ReactToMovementKeys;
     }
 
     private void SettingsChanged()
