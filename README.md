@@ -66,7 +66,7 @@ New reports currently use **Normal (보통) · 0** for FOV. When a saved report 
 | Control Center | [Integrated UI and modules](doc/guides/CONTROL_CENTER.md) |
 | Corrections | [Display](doc/guides/CALM_FILTER.md) · [Mouse](doc/guides/MOUSE_SMOOTHER.md) · [FOV](doc/guides/FOV_CORRECTION.md) |
 | Recording and data | [Window Recorder](doc/guides/WINDOW_RECORDER.md) · [Privacy Storage](doc/guides/PRIVACY_STORAGE.md) |
-| Design | [Architecture](doc/ARCHITECTURE.md) · [Auto-fit options](doc/AUTO_FIT_OPTIONS.md) · [Calm Filter diagram](doc/calmfilter_architecture.svg) |
+| Design | [Architecture overview](doc/ARCHITECTURE_OVERVIEW.md) · [Architecture](doc/ARCHITECTURE.md) · [Auto-fit options](doc/AUTO_FIT_OPTIONS.md) · [Calm Filter diagram](doc/calmfilter_architecture.svg) |
 | Requirements | [Calm Filter specification (PDF)](doc/Calm_Filter_Specification.pdf) |
 
 The runnable projects are in [`src/`](src/), and the sample recordings are in [`test-videos/`](test-videos/).

@@ -66,7 +66,7 @@ Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 �
 | 통합 제어 센터 | [통합 UI와 모듈 연결](guides/CONTROL_CENTER.md) |
 | 보정 | [화면](guides/CALM_FILTER.md) · [마우스](guides/MOUSE_SMOOTHER.md) · [FOV](guides/FOV_CORRECTION.md) |
 | 녹화와 데이터 | [창 녹화기](guides/WINDOW_RECORDER.md) · [개인정보 저장](guides/PRIVACY_STORAGE.md) |
-| 설계 | [아키텍처](ARCHITECTURE.md) · [누적 자동맞춤 설계](AUTO_FIT_OPTIONS.md) · [Calm Filter 설계도](calmfilter_architecture.svg) |
+| 설계 | [아키텍처 개요(영문)](ARCHITECTURE_OVERVIEW.md) · [아키텍처](ARCHITECTURE.md) · [누적 자동맞춤 설계](AUTO_FIT_OPTIONS.md) · [Calm Filter 설계도](calmfilter_architecture.svg) |
 | 명세 | [Calm Filter 명세서 PDF](Calm_Filter_Specification.pdf) |
 
 실행 프로젝트는 [`src/`](../src/)에 있고 테스트 영상은 루트의 [`test-videos/`](../test-videos/)에서 찾을 수 있습니다.

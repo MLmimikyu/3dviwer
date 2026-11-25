@@ -111,6 +111,7 @@ WinForms와 Win32 호출, `win-x64` 패키지 조합은 Windows x64를 배포 �
 │   ├── README.ko.md                  한국어 프로젝트 소개
 │   ├── USER_GUIDE.md                 실행과 사용 설명서
 │   ├── ARCHITECTURE.md               앱 구조와 분석 흐름
+│   ├── ARCHITECTURE_OVERVIEW.md      트리로 정리한 구조 개요(영문)
 │   ├── AUTO_FIT_OPTIONS.md          누적 자동맞춤 설계안
 │   ├── Calm_Filter_Specification.pdf  요구사항 명세서
 │   ├── calmfilter_architecture.svg    화면 보정 설계도
