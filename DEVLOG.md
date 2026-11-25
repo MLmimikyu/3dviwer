@@ -31,3 +31,12 @@
 - [`0a74e14`](https://github.com/MLmimikyu/3dviwer/commit/0a74e14163fc130da38c16961c4371eb38fad70f) Preserve mouse burst speed in low-latency mode — MLmimikyu
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/2cb1063ed48a...0a74e14163fc)
+
+## 2026-11-26 02:56 KST · `feature/correction-history` · enter1st
+
+> 새 브랜치
+
+- [`4ea2f57`](https://github.com/MLmimikyu/3dviwer/commit/4ea2f57718d4f8064ef453760cd607bb6289ecff) Add default resets and scrolling to the corrections page — wiseman
+- [`45d3be9`](https://github.com/MLmimikyu/3dviwer/commit/45d3be99c3b2deaa9da80e261d18563e526e6808) Add settings change history tab — wiseman
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/4ea2f57718d4^...45d3be99c3b2)
