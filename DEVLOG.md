@@ -54,3 +54,9 @@
 - [`e0e8f50`](https://github.com/MLmimikyu/3dviwer/commit/e0e8f50cf5d44d395f3d8f6c79a50622aa1bcd9b) Add files via upload — Mai Chi
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/0a74e14163fc...e0e8f50cf5d4)
+
+## 2026-11-26 12:10 KST · `master` · juilleislearning
+
+- [`1e03a51`](https://github.com/MLmimikyu/3dviwer/commit/1e03a5173645fa618444458f01d99d4c26840712) Modified version of Specification — Mai Chi
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/e0e8f50cf5d4...1e03a5173645)
