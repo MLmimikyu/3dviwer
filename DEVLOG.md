@@ -48,3 +48,9 @@
 - [`7cd8aea`](https://github.com/MLmimikyu/3dviwer/commit/7cd8aea85c9417a5fc7fb4e875269a49bfe2bb43) Add architecture overview — wiseman
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/commit/7cd8aea85c94)
+
+## 2026-11-26 12:05 KST · `master` · juilleislearning
+
+- [`e0e8f50`](https://github.com/MLmimikyu/3dviwer/commit/e0e8f50cf5d44d395f3d8f6c79a50622aa1bcd9b) Add files via upload — Mai Chi
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/0a74e14163fc...e0e8f50cf5d4)
