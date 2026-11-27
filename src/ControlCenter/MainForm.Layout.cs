@@ -5,9 +5,10 @@ public sealed partial class MainForm
     private Control BuildTitleBar()
     {
         var bar = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Margin = Padding.Empty };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Padding = new Padding(12, 0, 7, 0), BackColor = Color.Transparent };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, RowCount = 1, Padding = new Padding(12, 0, 7, 0), BackColor = Color.Transparent };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 27));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
@@ -19,9 +20,10 @@ public sealed partial class MainForm
         close.FlatAppearance.MouseOverBackColor = Color.FromArgb(169, 56, 69);
         layout.Controls.Add(mark, 0, 0);
         layout.Controls.Add(title, 1, 0);
-        layout.Controls.Add(minimize, 2, 0);
-        layout.Controls.Add(expand, 3, 0);
-        layout.Controls.Add(close, 4, 0);
+        layout.Controls.Add(languageButton, 2, 0);
+        layout.Controls.Add(minimize, 3, 0);
+        layout.Controls.Add(expand, 4, 0);
+        layout.Controls.Add(close, 5, 0);
         bar.Controls.Add(layout);
         foreach (Control control in new Control[] { bar, layout, mark, title })
         {

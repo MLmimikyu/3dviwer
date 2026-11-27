@@ -1,3 +1,4 @@
+using ControlCenter.Modules;
 using System.Security.Cryptography;
 using System.Text.Json;
 using WindowRecorder;
@@ -80,7 +81,7 @@ public sealed partial class MainForm
             {
                 Filter = VideoAnalysisFile.DialogFilter, Multiselect = true,
                 InitialDirectory = VideoAnalysisFile.DefaultDirectory,
-                Title = "누적할 분석 결과 선택"
+                Title = L("누적할 분석 결과 선택")
             };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             addReports.Enabled = clearReports.Enabled = loadAnalysis.Enabled = autoFitReportPicker.Enabled = false;
@@ -99,7 +100,7 @@ public sealed partial class MainForm
             autoFitTargetRevision++;
             autoFitAnalyses.Clear();
             autoFitSummary.Text = string.Empty;
-            autoFitStatus.Text = "누적 분석 목록을 초기화했습니다.";
+            autoFitStatus.Text = L("누적 분석 목록을 초기화했습니다.");
         };
         fitCard.Controls.AddRange([addReports, clearReports]);
         fitCard.Controls.AddRange([CardTitle("영상 분석 기반 자동맞춤"), autoFitReportPicker, loadAnalysis, autoFitSummary, autoFitStatus]);
@@ -110,7 +111,7 @@ public sealed partial class MainForm
         importHex.Click += (_, _) => RunSettingsAction("HEX 가져오기", () =>
         {
             ApplyCorrectionSettings(CorrectionSettings.ImportHex(settingsHex.Text));
-            autoFitStatus.Text = "HEX 보정 설정을 적용했습니다.";
+            autoFitStatus.Text = L("HEX 보정 설정을 적용했습니다.");
         });
         var exportHex = QuietButton("HEX 내보내기");
         exportHex.Location = new Point(173, 138);
@@ -119,7 +120,7 @@ public sealed partial class MainForm
             settingsHex.Text = CaptureCorrectionSettings().ExportHex();
             settingsHex.Focus();
             settingsHex.SelectAll();
-            autoFitStatus.Text = "선택된 HEX를 복사해 공유할 수 있습니다.";
+            autoFitStatus.Text = L("선택된 HEX를 복사해 공유할 수 있습니다.");
         };
         hexCard.Controls.AddRange([CardTitle("보정 설정 HEX"), settingsHex, importHex, exportHex]);
 
@@ -140,12 +141,12 @@ public sealed partial class MainForm
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Select(file => new AnalysisReport(file.FullName, file.DirectoryName == VideoAnalysisFile.DefaultDirectory
-                    ? file.Name : $"{file.Name} · 이전 폴더"))
+                    ? file.Name : $"{file.Name} · {L("이전 폴더")}"))
                 .ToArray();
 
             if (autoFitReportPicker.Items.Cast<AnalysisReport>().SequenceEqual(reports))
             {
-                if (reports.Length == 0) autoFitStatus.Text = NoAnalysisReports;
+                if (reports.Length == 0) autoFitStatus.Text = L(NoAnalysisReports);
                 return;
             }
 
@@ -158,12 +159,12 @@ public sealed partial class MainForm
                 autoFitReportPicker.SelectedIndex = reports.Length == 0 ? -1 : Math.Max(0, previousIndex);
             }
             finally { autoFitReportPicker.EndUpdate(); }
-            if (reports.Length == 0) autoFitStatus.Text = NoAnalysisReports;
-            else if (autoFitStatus.Text == NoAnalysisReports) autoFitStatus.Text = string.Empty;
+            if (reports.Length == 0) autoFitStatus.Text = L(NoAnalysisReports);
+            else if (autoFitStatus.Text == L(NoAnalysisReports)) autoFitStatus.Text = string.Empty;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            autoFitStatus.Text = "분석 결과 폴더를 읽지 못했습니다.";
+            autoFitStatus.Text = L("분석 결과 폴더를 읽지 못했습니다.");
         }
     }
 
@@ -176,7 +177,7 @@ public sealed partial class MainForm
         int targetRevision = autoFitTargetRevision;
         try
         {
-            autoFitStatus.Text = "분석 결과를 읽는 중입니다.";
+            autoFitStatus.Text = L("분석 결과를 읽는 중입니다.");
             string[] selectedPaths = paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var loaded = await Task.Run(() => selectedPaths.ToDictionary(
                 path => path, AutoFitAnalysis.Load, StringComparer.OrdinalIgnoreCase));
@@ -194,28 +195,34 @@ public sealed partial class MainForm
                 analysis.MouseSpeedSampleCount > 0 && analysis.AverageMouseSpeed > 0);
             if (!hasVideoSamples && !hasMouseSamples)
             {
-                autoFitStatus.Text = "이 파일에 자동맞춤에 사용할 샘플이 없습니다.";
+                autoFitStatus.Text = L("이 파일에 자동맞춤에 사용할 샘플이 없습니다.");
                 return;
             }
             CorrectionSettings applied = CaptureCorrectionSettings().FitTo(analyses);
             ApplyCorrectionSettings(applied);
             autoFitAnalyses = unique;
             string videoSettings = hasVideoSamples
-                ? $"밝기  임곗값 {applied.DarkThreshold} · 필터 감도 {applied.BrightnessStrength}%\n" +
-                    $"색상  {CalmFilter.ColorFilterModes.Names[applied.ColorModeIndex]}"
-                : "밝기·색상  샘플 없음";
+                ? ControlCenterLanguage.Pick(
+                    $"밝기  임곗값 {applied.DarkThreshold} · 필터 감도 {applied.BrightnessStrength}%\n",
+                    $"Brightness  threshold {applied.DarkThreshold} · filter strength {applied.BrightnessStrength}%\n") +
+                    $"{ControlCenterLanguage.Pick("색상", "Color")}  {L(CalmFilter.ColorFilterModes.Names[applied.ColorModeIndex])}"
+                : ControlCenterLanguage.Pick("밝기·색상  샘플 없음", "Brightness · color  no samples");
             string mouseSettings = hasMouseSamples
-                ? $"마우스  절대 감도 {applied.MouseSensitivity}% · 최대 {applied.MouseMaximumSpeed:N0} counts/s"
-                : "마우스  샘플 없음";
-            autoFitSummary.Text = $"최근 자동맞춤\n누적 {autoFitAnalyses.Count}개 · 결과별 동일 가중 평균\n{videoSettings}\n{mouseSettings}";
+                ? ControlCenterLanguage.Pick(
+                    $"마우스  절대 감도 {applied.MouseSensitivity}% · 최대 {applied.MouseMaximumSpeed:N0} counts/s",
+                    $"Mouse  sensitivity {applied.MouseSensitivity}% · max {applied.MouseMaximumSpeed:N0} counts/s")
+                : ControlCenterLanguage.Pick("마우스  샘플 없음", "Mouse  no samples");
+            autoFitSummary.Text = ControlCenterLanguage.Pick(
+                $"최근 자동맞춤\n누적 {autoFitAnalyses.Count}개 · 결과별 동일 가중 평균\n",
+                $"Latest auto-fit\n{autoFitAnalyses.Count} results · equal weight each\n") + $"{videoSettings}\n{mouseSettings}";
             autoFitStatus.Text = duplicateCount == 0
-                ? "분석 결과를 적용했습니다."
-                : $"중복 {duplicateCount}개를 제외하고 적용했습니다.";
+                ? L("분석 결과를 적용했습니다.")
+                : ControlCenterLanguage.Pick($"중복 {duplicateCount}개를 제외하고 적용했습니다.", $"Applied, skipping {duplicateCount} duplicates.");
         }
         catch (Exception exception)
         {
             if (IsDisposed || targetRevision != autoFitTargetRevision) return;
-            autoFitStatus.Text = "분석 결과를 적용하지 못했습니다.";
+            autoFitStatus.Text = L("분석 결과를 적용하지 못했습니다.");
             ShowSettingsError("자동맞춤", exception);
         }
         finally
@@ -299,8 +306,8 @@ public sealed partial class MainForm
     private void SaveCurrentSettings() => RunSettingsAction("현재 보정 설정 저장", () =>
     {
         CaptureCorrectionSettings().Save(SettingsPath);
-        MessageBox.Show(drawerPopup, $"현재 보정 설정을 저장했습니다.\n{SettingsPath}",
-            "보정 설정 저장", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        MessageBox.Show(drawerPopup, ControlCenterLanguage.Pick("현재 보정 설정을 저장했습니다.", "Saved the correction settings.") + $"\n{SettingsPath}",
+            L("보정 설정 저장"), MessageBoxButtons.OK, MessageBoxIcon.Information);
     });
 
     private void LoadCurrentSettings() => RunSettingsAction("보정 설정 불러오기", () =>
@@ -311,15 +318,15 @@ public sealed partial class MainForm
             Directory.CreateDirectory(SettingsDirectory);
             using var dialog = new OpenFileDialog
             {
-                Title = "보정 설정 불러오기", Filter = "보정 설정 (*.json)|*.json",
+                Title = L("보정 설정 불러오기"), Filter = ControlCenterLanguage.Pick("보정 설정 (*.json)|*.json", "Correction settings (*.json)|*.json"),
                 InitialDirectory = SettingsDirectory, RestoreDirectory = true
             };
             if (dialog.ShowDialog(drawerPopup) != DialogResult.OK) return;
             path = dialog.FileName;
         }
         ApplyCorrectionSettings(CorrectionSettings.Load(path));
-        MessageBox.Show(drawerPopup, $"보정 설정을 적용했습니다.\n{path}",
-            "보정 설정 불러오기", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        MessageBox.Show(drawerPopup, ControlCenterLanguage.Pick("보정 설정을 적용했습니다.", "Applied the correction settings.") + $"\n{path}",
+            L("보정 설정 불러오기"), MessageBoxButtons.OK, MessageBoxIcon.Information);
     });
 
     private void RunSettingsAction(string title, Action action)
@@ -329,6 +336,6 @@ public sealed partial class MainForm
     }
 
     private void ShowSettingsError(string title, Exception exception) =>
-        MessageBox.Show(drawerPopup.Visible ? drawerPopup : this, exception.GetBaseException().Message,
-            title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        MessageBox.Show(drawerPopup.Visible ? drawerPopup : this, L(exception.GetBaseException().Message),
+            L(title), MessageBoxButtons.OK, MessageBoxIcon.Error);
 }

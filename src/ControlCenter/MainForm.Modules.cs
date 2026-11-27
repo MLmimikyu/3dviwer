@@ -76,17 +76,18 @@ public sealed partial class MainForm
             catch (Exception exception)
             {
                 statusText = "모듈 연결 오류";
-                detailsText = $"{module.DisplayName} 화면을 만들지 못했습니다.\n{exception.GetBaseException().Message}";
+                detailsText = ControlCenterLanguage.Pick($"{module.DisplayName} 화면을 만들지 못했습니다.", $"Could not create the {module.DisplayName} view.") + $"\n{exception.GetBaseException().Message}";
             }
         }
         else if (moduleLoadIssues.Count > 0)
         {
-            detailsText += $"\nDLL 로드 확인: {moduleLoadIssues[0]}";
+            detailsText += ControlCenterLanguage.Pick("\nDLL 로드 확인: ", "\nCheck DLL load: ") + moduleLoadIssues[0];
         }
         var status = new Label { Text = statusText, AutoSize = true, ForeColor = statusText.StartsWith("모듈", StringComparison.Ordinal) ? Color.FromArgb(255, 145, 125) : Accent, Font = new Font(UiFont, 10F, FontStyle.Bold), Location = new Point(14, 13) };
         var titleLabel = new Label { Text = title, AutoSize = true, ForeColor = TextMain, Font = new Font(UiFont, 12F, FontStyle.Bold), Location = new Point(14, 38) };
         var details = new Label { Text = detailsText, AutoSize = true, MaximumSize = new Size(405, 0), ForeColor = TextMuted, Font = new Font(UiFont, 10F), Location = new Point(14, 70) };
         host.Controls.AddRange([status, titleLabel, details]);
+        ControlCenterLanguage.Apply(host);
     }
 
     private void PopulatePluginViews()

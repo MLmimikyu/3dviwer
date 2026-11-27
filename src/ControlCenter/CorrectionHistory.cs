@@ -54,7 +54,7 @@ internal sealed class CorrectionHistory
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            LastError = "기록을 저장하지 못했습니다: " + exception.Message;
+            LastError = ControlCenter.Modules.ControlCenterLanguage.Pick("기록을 저장하지 못했습니다: ", "Could not save history: ") + exception.Message;
         }
     }
 

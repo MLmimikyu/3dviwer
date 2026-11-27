@@ -1,3 +1,4 @@
+using ControlCenter.Modules;
 using MotionSickness.Common;
 
 namespace ControlCenter;
@@ -89,6 +90,7 @@ public sealed partial class MainForm : Form
         MaximumSize = new Size(720, 1100);
         SetStyle(ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer, true);
 
+        ControlCenterLanguage.AddTranslations(Translations);
         ConfigureColorModePicker();
         colorFilterButton = AccentButton("보정 켜기");
         mouseToggleButton = AccentButton("마우스 보정 시작");
@@ -130,6 +132,7 @@ public sealed partial class MainForm : Form
         BindEvents();
         InitializeDeveloperTools();
         InitializeHistory();
+        InitializeLanguage();
     }
 
     private void BindEvents()
@@ -226,11 +229,11 @@ public sealed partial class MainForm : Form
             {
                 if (i == colorModeIndex) continue;
                 int selectedIndex = i;
-                var item = new ToolStripMenuItem(colorModes[i]) { BackColor = Card, ForeColor = TextMain, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 20, 0), AutoSize = false, Size = new Size(colorModeButton.Width, 34) };
+                var item = new ToolStripMenuItem(L(colorModes[i])) { BackColor = Card, ForeColor = TextMain, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 20, 0), AutoSize = false, Size = new Size(colorModeButton.Width, 34) };
                 item.Click += (_, _) =>
                 {
                     colorModeIndex = selectedIndex;
-                    colorModeButton.Text = colorModes[selectedIndex];
+                    colorModeButton.Text = L(colorModes[selectedIndex]);
                     ApplyColorSettings();
                 };
                 colorModeMenu.Items.Add(item);
@@ -277,7 +280,7 @@ public sealed partial class MainForm : Form
         if (targetPicker.SelectedItem is not WindowChoice selected)
         {
             mouse.UseSharedWindow(IntPtr.Zero, string.Empty);
-            targetMessage.Text = "먼저 사용할 창을 선택하세요";
+            UpdateTargetMessage();
             SetFeatureTabsEnabled(false);
             correctionToggle.Enabled = false;
             SetAllCorrections(false);
@@ -286,7 +289,7 @@ public sealed partial class MainForm : Form
             return;
         }
 
-        targetMessage.Text = "선택된 창  ·  " + (selected.Title.Length > 20 ? selected.Title[..20] + "…" : selected.Title);
+        UpdateTargetMessage();
         recorder.UseSharedWindow(selected.Handle, selected.Title);
         calm.ConfigureSharedWindow(selected.Handle, selected.Title);
         mouse.UseSharedWindow(selected.Handle, selected.Title);
@@ -316,8 +319,8 @@ public sealed partial class MainForm : Form
         bool anyEnabled = Corrections.Any(correction => correction.IsEnabled);
         bool hasTarget = targetPicker.SelectedItem is WindowChoice;
         correctionToggle.Enabled = hasTarget;
-        correctionToggle.Text = anyEnabled ? "전체 OFF" : "전체 ON";
-        correctionToggle.AccessibleName = anyEnabled ? "모든 보정 끄기" : "모든 보정 켜기";
+        correctionToggle.Text = L(anyEnabled ? "전체 OFF" : "전체 ON");
+        correctionToggle.AccessibleName = L(anyEnabled ? "모든 보정 끄기" : "모든 보정 켜기");
         correctionToggle.BackColor = !hasTarget
             ? Color.FromArgb(47, 55, 69)
             : anyEnabled ? Color.FromArgb(29, 76, 69) : Color.FromArgb(31, 49, 74);
@@ -351,13 +354,13 @@ public sealed partial class MainForm : Form
     {
         UpdateCorrectionButton(mouseToggleButton, mouseCorrection.IsEnabled, "마우스 보정 시작", "마우스 보정 중지");
         mouseSpeedValue.Text = mouse.OutputFailed
-            ? "입력 전송 실패"
+            ? L("입력 전송 실패")
             : string.Empty;
     }
 
     private static void UpdateCorrectionButton(Button button, bool active, string enableText, string disableText)
     {
-        button.Text = active ? disableText : enableText;
+        button.Text = L(active ? disableText : enableText);
         button.BackColor = active ? Color.FromArgb(26, 82, 70) : MainPanelSurface;
         button.FlatAppearance.MouseOverBackColor = active ? Color.FromArgb(40, 116, 96) : Color.FromArgb(35, 48, 67);
     }
@@ -367,11 +370,11 @@ public sealed partial class MainForm : Form
         UpdateFilterButton();
         UpdateMouseButton();
         UpdateCorrectionToggle();
-        recordStatus.Text = recorder.RecordingStatus;
+        recordStatus.Text = TranslateRecorderStatus(recorder.RecordingStatus);
         recordStart.Enabled = !recorder.IsRecording && !recorder.IsAnalyzing;
         recordPause.Enabled = recorder.IsRecording;
         recordStop.Enabled = recorder.IsRecording;
-        recordPause.Text = recorder.IsPaused ? "계속" : "일시정지";
+        recordPause.Text = L(recorder.IsPaused ? "계속" : "일시정지");
         cursorCapture.Enabled = !recorder.IsRecording;
         recorder.IncludeCursor = cursorCapture.Checked;
     }
@@ -396,7 +399,7 @@ public sealed partial class MainForm : Form
                 OpenFolder(path);
                 return;
             }
-            MessageBox.Show(drawerPopup, "테스트 영상 폴더를 찾을 수 없습니다.", "폴더 열기", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(drawerPopup, L("테스트 영상 폴더를 찾을 수 없습니다."), L("폴더 열기"), MessageBoxButtons.OK, MessageBoxIcon.Information);
         });
     }
 

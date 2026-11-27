@@ -121,7 +121,7 @@ public sealed partial class MainForm
             var values = metrics.Where(metric => HistoryCategory(metric.Key) == category).ToArray();
             history.Append(new HistoryEntry
             {
-                Time = now, Type = "toggle", Key = category, Label = HistoryCategoryName(category) + " 보정", On = true,
+                Time = now, Type = "toggle", Key = category, Label = HistoryCategoryStoredName(category) + " 보정", On = true,
                 Text = string.Join(" · ", values.Select(metric => $"{metric.Label} {FormatSettingValue(metric)}")),
                 Values = values.ToDictionary(metric => metric.Key, metric => metric.Value, StringComparer.Ordinal)
             });
@@ -168,10 +168,14 @@ public sealed partial class MainForm
                 yield return (module.Id, correction.IsEnabled);
     }
 
+    /// <summary>Korean category name written to the history file, whatever the display language.</summary>
+    private static string HistoryCategoryStoredName(string category) =>
+        HistoryCategoryNames.TryGetValue(category, out var name) ? name : category;
+
     private static string HistoryCategoryName(string key)
     {
         string category = key.Split('.')[0];
-        return HistoryCategoryNames.TryGetValue(category, out var name) ? name : category;
+        return HistoryCategoryNames.TryGetValue(category, out var name) ? L(name) : category;
     }
 
     private void BuildHistoryPage()
@@ -197,6 +201,15 @@ public sealed partial class MainForm
         clear.Location = new Point(160, 598);
         clear.Click += (_, _) => ClearHistory();
         historyStatus.Location = new Point(262, 608);
+        // Button widths change with the language, so the second button and the status follow the first.
+        void Arrange()
+        {
+            clear.Left = openFolder.Right + 8;
+            historyStatus.Left = clear.Right + 10;
+        }
+        openFolder.SizeChanged += (_, _) => Arrange();
+        clear.SizeChanged += (_, _) => Arrange();
+        Arrange();
         card.Controls.AddRange([openFolder, clear, historyStatus]);
         historyPage.Controls.Add(card);
     }
@@ -236,7 +249,8 @@ public sealed partial class MainForm
         {
             case DateTime date:
                 using (var band = new SolidBrush(Color.FromArgb(31, 49, 74))) e.Graphics.FillRectangle(band, e.Bounds);
-                string title = date == DateTime.Today ? "오늘 · " + date.ToString("MM.dd (ddd)") : date.ToString("yyyy.MM.dd (ddd)");
+                var culture = ControlCenterLanguage.Culture;
+                string title = date == DateTime.Today ? $"{L("오늘")} · " + date.ToString("MM.dd (ddd)", culture) : date.ToString("yyyy.MM.dd (ddd)", culture);
                 TextRenderer.DrawText(e.Graphics, title, font, Inset(e.Bounds, 6), Accent, left);
                 return;
             case HistoryEntry entry:
@@ -246,19 +260,20 @@ public sealed partial class MainForm
                 if (entry.Type == "toggle")
                 {
                     var titleBounds = rest with { Height = 24 };
-                    TextRenderer.DrawText(e.Graphics, $"{entry.Label} {(entry.On == true ? "켬" : "끔")}", font, titleBounds, TextMain, left);
-                    if (!string.IsNullOrEmpty(entry.Text))
-                        TextRenderer.DrawText(e.Graphics, WrapSettingList(entry.Text, font, HistoryDetailWidth), font, ToggleDetailBounds(rest), Accent, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                    TextRenderer.DrawText(e.Graphics, $"{L(entry.Label)} {L(entry.On == true ? "켬" : "끔")}", font, titleBounds, TextMain, left);
+                    string detail = ToggleDetailText(entry);
+                    if (detail.Length > 0)
+                        TextRenderer.DrawText(e.Graphics, WrapSettingList(detail, font, HistoryDetailWidth), font, ToggleDetailBounds(rest), Accent, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
                     return;
                 }
                 string change = FormatSettingChange(entry);
                 int changeWidth = Math.Min(rest.Width - 90, TextRenderer.MeasureText(change, font).Width + 4);
                 var nameBounds = rest with { Width = rest.Width - changeWidth - 6 };
-                TextRenderer.DrawText(e.Graphics, $"{HistoryCategoryName(entry.Key)} · {entry.Label}", font, nameBounds, TextMain, left);
+                TextRenderer.DrawText(e.Graphics, $"{HistoryCategoryName(entry.Key)} · {L(entry.Label)}", font, nameBounds, TextMain, left);
                 TextRenderer.DrawText(e.Graphics, change, font, rest, Accent, right);
                 return;
             default:
-                TextRenderer.DrawText(e.Graphics, item.ToString(), font, Inset(e.Bounds, 6), TextMuted, left);
+                TextRenderer.DrawText(e.Graphics, L(item.ToString() ?? string.Empty), font, Inset(e.Bounds, 6), TextMuted, left);
                 return;
         }
     }
@@ -274,7 +289,9 @@ public sealed partial class MainForm
     private void MeasureHistoryItem(object? sender, MeasureItemEventArgs e)
     {
         e.ItemHeight = 24;
-        if (e.Index < 0 || historyList.Items[e.Index] is not HistoryEntry { Type: "toggle", Text: { Length: > 0 } text }) return;
+        if (e.Index < 0 || historyList.Items[e.Index] is not HistoryEntry { Type: "toggle" } entry) return;
+        string text = ToggleDetailText(entry);
+        if (text.Length == 0) return;
         var size = TextRenderer.MeasureText(e.Graphics, WrapSettingList(text, historyList.Font, HistoryDetailWidth), historyList.Font,
             new Size(HistoryDetailWidth, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         e.ItemHeight = Math.Min(255, 26 + size.Height + 4);
@@ -302,7 +319,7 @@ public sealed partial class MainForm
     /// <summary>Numbers read "old → new unit (±difference)"; named choices read "old → new".</summary>
     private static string FormatSettingChange(HistoryEntry entry)
     {
-        if (entry.Unit is null) return $"{entry.PreviousText} → {entry.Text}";
+        if (entry.Unit is null) return $"{L(entry.PreviousText ?? string.Empty)} → {L(entry.Text ?? string.Empty)}";
         double previous = entry.Previous ?? 0;
         double value = entry.Value ?? 0;
         string unit = FormatUnit(entry.Unit);
@@ -311,14 +328,36 @@ public sealed partial class MainForm
         return $"{FormatHistoryNumber(previous)} → {FormatHistoryNumber(value)}{unit} ({sign}{FormatHistoryNumber(Math.Abs(difference))})";
     }
 
+    /// <summary>The values of a switch-on line in the current language, rebuilt from the stored numbers.</summary>
+    private string ToggleDetailText(HistoryEntry entry)
+    {
+        if (entry.Values is null) return entry.Text ?? string.Empty;
+        var metrics = CurrentSettingMetrics().ToDictionary(metric => metric.Key, StringComparer.Ordinal);
+        return string.Join(" · ", entry.Values.Select(pair => metrics.TryGetValue(pair.Key, out var metric)
+            ? $"{L(metric.Label)} {SettingValueText(pair.Key, pair.Value, metric.Unit)}"
+            : $"{pair.Key} {FormatHistoryNumber(pair.Value)}"));
+    }
+
+    private static string SettingValueText(string key, double value, string unit)
+    {
+        var modes = CalmFilter.ColorFilterModes.Names;
+        return key switch
+        {
+            "screen.mode" => L(modes[Math.Clamp((int)value, 0, modes.Count - 1)]),
+            "screen.reference" => L(value >= 1 ? "표시" : "숨김"),
+            "fov.keys" => L(value >= 1 ? "켜짐" : "꺼짐"),
+            _ => FormatHistoryNumber(value) + FormatUnit(unit)
+        };
+    }
+
     private static string FormatHistoryNumber(double value) =>
         Math.Abs(value) >= 1000 ? value.ToString("#,0") : value.ToString("0.#");
 
     private void ClearHistory()
     {
         var answer = MessageBox.Show(drawerPopup,
-            "저장된 설정 변경 기록을 모두 삭제합니다. 삭제한 기록은 되돌릴 수 없습니다.\n계속할까요?",
-            "기록 삭제", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            L("저장된 설정 변경 기록을 모두 삭제합니다. 삭제한 기록은 되돌릴 수 없습니다.\n계속할까요?"),
+            L("기록 삭제"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (answer != DialogResult.Yes) return;
         RunSettingsAction("기록 삭제", () =>
         {

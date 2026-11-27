@@ -145,7 +145,7 @@ public sealed partial class MainForm
 
     private static void UpdateAccordionHeader(AccordionSection section)
     {
-        section.Header.Text = $"{(section.IsExpanded ? "▾" : "▸")}    {section.Title}";
+        section.Header.Text = $"{(section.IsExpanded ? "▾" : "▸")}    {L(section.Title)}";
         section.Header.BackColor = section.IsExpanded
             ? Color.FromArgb(35, 64, 91)
             : Color.FromArgb(27, 43, 65);

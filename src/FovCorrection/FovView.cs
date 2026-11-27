@@ -1,3 +1,5 @@
+using ControlCenter.Modules;
+
 namespace FovCorrection;
 
 /// <summary>Settings card shown inside the Control Center's FOV section.</summary>
@@ -104,6 +106,15 @@ internal sealed class FovView : UserControl
         UpdateValueLabels();
         UpdateFovResult();
         RefreshState();
+        ControlCenterLanguage.Apply(this);
+        ControlCenterLanguage.Changed += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged()
+    {
+        ControlCenterLanguage.Apply(this);
+        UpdateFovResult();
+        RefreshState();
     }
 
     /// <summary>Restores the vignette settings. The monitor size and distance describe the user's desk, so they stay.</summary>
@@ -133,37 +144,43 @@ internal sealed class FovView : UserControl
     private void UpdateFovResult()
     {
         double aspect = 16.0 / 9.0;
-        string aspectNote = "16:9 기준";
+        string aspectNote = ControlCenterLanguage.Pick("16:9 기준", "for 16:9");
         if (target is IntPtr handle && NativeMethods.GetWindowRect(handle, out var rect) && rect.Bottom - rect.Top > 0)
         {
             aspect = (rect.Right - rect.Left) / (double)(rect.Bottom - rect.Top);
-            aspectNote = $"대상 창 비율 {aspect:0.00}:1 기준";
+            aspectNote = ControlCenterLanguage.Pick($"대상 창 비율 {aspect:0.00}:1 기준", $"for the target ratio {aspect:0.00}:1");
         }
         var (h, v) = FovCalculator.PhysicalAngles((double)monitorInches.Value, aspect, (double)distanceCm.Value);
         double vMin = FovCalculator.HorizontalToVertical(FovCalculator.RecommendedHorizontalMin, aspect);
         double vMax = FovCalculator.HorizontalToVertical(FovCalculator.RecommendedHorizontalMax, aspect);
-        fovResult.Text =
+        double hMin = FovCalculator.RecommendedHorizontalMin, hMax = FovCalculator.RecommendedHorizontalMax;
+        fovResult.Text = ControlCenterLanguage.Pick(
             $"화면이 실제로 차지하는 시야각: 가로 {h:0}° · 세로 {v:0}°\n" +
-            $"권장 게임 FOV: 가로 {FovCalculator.RecommendedHorizontalMin:0}–{FovCalculator.RecommendedHorizontalMax:0}°" +
-            $" (세로 FOV를 쓰는 게임은 {vMin:0}–{vMax:0}°, {aspectNote})\n" +
-            "FOV가 너무 좁으면 멀미가 심해지기 쉽습니다. 일반적인 권장 범위이며 개인차가 있습니다.";
+            $"권장 게임 FOV: 가로 {hMin:0}–{hMax:0}° (세로 FOV를 쓰는 게임은 {vMin:0}–{vMax:0}°, {aspectNote})\n" +
+            "FOV가 너무 좁으면 멀미가 심해지기 쉽습니다. 일반적인 권장 범위이며 개인차가 있습니다.",
+            $"Angle the screen covers: {h:0}° horizontal · {v:0}° vertical\n" +
+            $"Recommended game FOV: {hMin:0}–{hMax:0}° horizontal ({vMin:0}–{vMax:0}° for games using vertical FOV, {aspectNote})\n" +
+            "A narrow FOV makes motion sickness more likely. This is a general range; people differ.");
     }
 
     private void RefreshState()
     {
         bool on = engine.IsEnabled;
-        toggleButton.Text = on ? "시야 제한 끄기" : "시야 제한 켜기";
+        toggleButton.Text = ControlCenterLanguage.Text(on ? "시야 제한 끄기" : "시야 제한 켜기");
         toggleButton.BackColor = on ? Color.FromArgb(26, 82, 70) : Surface;
         toggleButton.FlatAppearance.MouseOverBackColor = on ? Color.FromArgb(40, 116, 96) : Color.FromArgb(35, 48, 67);
         if (engine.LastError is string error)
         {
             liveStatus.ForeColor = Color.FromArgb(255, 145, 125);
-            liveStatus.Text = error;
+            liveStatus.Text = ControlCenterLanguage.Text(error);
         }
         else
         {
             liveStatus.ForeColor = TextMuted;
-            liveStatus.Text = on ? $"현재 축소 {engine.Restriction * 100:0}% · 마우스 {engine.MouseSpeed:0} px/s" : "꺼짐";
+            liveStatus.Text = on
+                ? ControlCenterLanguage.Pick($"현재 축소 {engine.Restriction * 100:0}% · 마우스 {engine.MouseSpeed:0} px/s",
+                    $"Now {engine.Restriction * 100:0}% · mouse {engine.MouseSpeed:0} px/s")
+                : ControlCenterLanguage.Text("꺼짐");
         }
     }
 
@@ -193,7 +210,11 @@ internal sealed class FovView : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) refreshTimer.Dispose();
+        if (disposing)
+        {
+            ControlCenterLanguage.Changed -= OnLanguageChanged;
+            refreshTimer.Dispose();
+        }
         base.Dispose(disposing);
     }
 }
