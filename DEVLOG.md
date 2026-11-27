@@ -66,3 +66,11 @@
 - [`222e34a`](https://github.com/MLmimikyu/3dviwer/commit/222e34a8a9871bed4850de27441fee2016e868a6) Add files via upload — Mai Chi
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/1e03a5173645...222e34a8a987)
+
+## 2026-11-27 12:10 KST · `feature/language-toggle` · enter1st
+
+> 새 브랜치
+
+- [`ab73f67`](https://github.com/MLmimikyu/3dviwer/commit/ab73f67e44795d973c169153b122f5e38fef81aa) Add Korean and English language toggle — wiseman
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/commit/ab73f67e4479)
