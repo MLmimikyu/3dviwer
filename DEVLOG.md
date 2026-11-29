@@ -74,3 +74,11 @@
 - [`ab73f67`](https://github.com/MLmimikyu/3dviwer/commit/ab73f67e44795d973c169153b122f5e38fef81aa) Add Korean and English language toggle — wiseman
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/commit/ab73f67e4479)
+
+## 2026-11-29 22:12 KST · `FOV` · sungshen
+
+> 새 브랜치
+
+- [`cfeef6a`](https://github.com/MLmimikyu/3dviwer/commit/cfeef6a5bdbb422e35713ba19a773b23c1c1ce7a) Add GPU FOV correction and stationary-yaw analysis — Codex
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/commit/cfeef6a5bdbb)
