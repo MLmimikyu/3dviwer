@@ -22,7 +22,7 @@ flowchart LR
 
 ## Run
 
-On **Windows** with the **.NET 8 x64 SDK**, open `src/Run-ControlCenter.cmd`. The script builds the FOV module and starts Control Center. The first build restores NuGet packages.
+On **Windows** with the **.NET 8 x64 SDK**, open `src/Run-ControlCenter.cmd`. The script builds and starts Control Center. The first build restores NuGet packages.
 
 ```powershell
 .\src\Run-ControlCenter.cmd
@@ -30,13 +30,13 @@ On **Windows** with the **.NET 8 x64 SDK**, open `src/Run-ControlCenter.cmd`. Th
 
 ## Corrections
 
-Select a **Target Window (대상 창)** and use **Enable All (전체 ON)** to turn on corrections. Open the **Corrections (통합보정)** tab to adjust each setting individually.
+Select a **Target Window (대상 창)** and use **Enable All (전체 켜기)** to turn on corrections. Open the **Corrections (통합보정)** tab to adjust each setting individually.
 
 | Correction | Adjustable settings |
 | --- | --- |
 | Display | Brightness correction strength, brightness threshold, color mode, center marker |
 | Mouse | Absolute speed limit, absolute sensitivity, smoothing |
-| FOV | Vignette strength, monitor size, and viewing distance |
+| FOV | Center enlargement with edge compression, sharpness, and dynamic vignette |
 
 ## Recording
 
@@ -44,7 +44,7 @@ Use the **Recording (녹화)** tab to capture the selected window as an MP4. Whe
 
 ## Auto-fit
 
-In **Auto-fit (자동맞춤)**, use **Add Analysis JSON Files (분석 JSON 여러 개 추가)** to combine reports. The app counts each unique result once, even when copies have different filenames, and gives each result equal weight when tuning brightness, color, and mouse settings. Share your current settings as a hex string.
+In **Auto-fit (자동맞춤)**, use **Add Analysis JSON Files (분석 JSON 여러 개 추가)** to combine reports. The app counts each unique result once, even when copies have different filenames. It tunes brightness, color, mouse settings, and center enlargement when the report contains a reliable FOV estimate. Share your current settings as a hex string.
 
 ## Data
 
@@ -56,8 +56,6 @@ Use **Analyze Existing Video (기존 영상 분석)** in the **Data (데이터)*
 | Automatically saved analysis reports | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports` |
 | Current correction settings | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` |
 
-New reports currently use **Normal (보통) · 0** for FOV. When a saved report includes an FOV result, the app reads that value.
-
 ## Documentation
 
 | Topic | Guide |
@@ -67,6 +65,7 @@ New reports currently use **Normal (보통) · 0** for FOV. When a saved report 
 | Corrections | [Display](doc/guides/CALM_FILTER.md) · [Mouse](doc/guides/MOUSE_SMOOTHER.md) · [FOV](doc/guides/FOV_CORRECTION.md) |
 | Recording and data | [Window Recorder](doc/guides/WINDOW_RECORDER.md) · [Privacy Storage](doc/guides/PRIVACY_STORAGE.md) |
 | Design | [Architecture](doc/ARCHITECTURE.md) · [Auto-fit options](doc/AUTO_FIT_OPTIONS.md) · [Calm Filter diagram](doc/calmfilter_architecture.svg) |
+| FOV development | [Handoff](doc/FOV_HANDOFF.md) · [Experiment report](doc/FOV_EXPERIMENT_REPORT.md) |
 | Requirements | [Calm Filter specification (PDF)](doc/Calm_Filter_Specification.pdf) |
 
 The runnable projects are in [`src/`](src/), and the sample recordings are in [`test-videos/`](test-videos/).

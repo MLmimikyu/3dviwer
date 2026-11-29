@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- ControlCenter 모듈 DLL. 빌드하면 ControlCenter 출력 폴더의 Modules\ 로 복사된다. -->
   <PropertyGroup>
-    <OutputType>Library</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -15,14 +15,10 @@
     <RootNamespace>FovCorrection</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <!-- ControlCenter.dll은 앱이 이미 로드하므로 Modules 폴더로 복사하지 않는다. -->
-    <ProjectReference Include="..\ControlCenter\ControlCenter.csproj" Private="false" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.DirectComposition" Version="3.8.3" />
+    <Compile Include="..\Shared\WindowChoice.cs" Link="Shared\WindowChoice.cs" />
+    <Compile Include="..\Shared\WindowChoiceList.cs" Link="Shared\WindowChoiceList.cs" />
+    <Compile Include="..\Shared\WindowCatalog.cs" Link="Shared\WindowCatalog.cs" />
   </ItemGroup>
-  <Target Name="CopyToControlCenterModules" AfterTargets="Build">
-    <PropertyGroup>
-      <ControlCenterModulesDir>$(MSBuildProjectDirectory)\..\ControlCenter\bin\x64\$(Configuration)\net8.0-windows\win-x64\Modules\</ControlCenterModulesDir>
-    </PropertyGroup>
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ControlCenterModulesDir)" SkipUnchangedFiles="true" />
-    <Message Importance="high" Text="FovCorrection -> $(ControlCenterModulesDir)" />
-  </Target>
 </Project>

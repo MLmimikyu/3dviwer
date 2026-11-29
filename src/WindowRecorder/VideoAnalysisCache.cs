@@ -7,7 +7,7 @@ namespace WindowRecorder;
 internal sealed class VideoAnalysisCache(string directory, string reportDirectory)
 {
     // Bump when analysis changes in a way that invalidates earlier results.
-    private const int AnalysisVersion = 2;
+    private const int AnalysisVersion = 4;
     private const int MaxEntries = 100;
     private const string CacheExtension = ".analysis.json";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -43,9 +43,10 @@ internal sealed class VideoAnalysisCache(string directory, string reportDirector
             if (videoStamp is null) return null;
 
             string pathId = Hash(fullPath);
+            string fovVersion = File.Exists(FovNativeEstimator.ExecutablePath) ? FovPrediction.LocalModelVersion : "";
             string key = Hash(FormattableString.Invariant($"{AnalysisVersion}\n{pathId}\n{videoStamp}\n") +
                 string.Join('\n', FileStamp(RecordingSidecars.InputEventsPath(fullPath)),
-                    FileStamp(RecordingSidecars.MouseSpeedPath(fullPath))));
+                    FileStamp(RecordingSidecars.MouseSpeedPath(fullPath)), fovVersion));
             string stem = Path.GetFileNameWithoutExtension(fullPath);
             if (stem.Length > 80) stem = stem[..80];
             if (stem.Length > 0 && char.IsHighSurrogate(stem[^1])) stem = stem[..^1];

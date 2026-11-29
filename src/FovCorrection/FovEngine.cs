@@ -1,10 +1,11 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using SharpGen.Runtime;
 
 namespace FovCorrection;
 
 /// <summary>
-/// Drives the vignette: reads motion, eases the restriction toward its target, and keeps the overlay
-/// on top of the target window. Runs on the UI thread through a WinForms timer.
+/// Drives both corrections and presents their overlays on the UI thread.
 /// </summary>
 internal sealed class FovEngine : IDisposable
 {
@@ -18,8 +19,18 @@ internal sealed class FovEngine : IDisposable
     private readonly FovSettings settings;
     private MotionSensor? sensor;
     private VignetteOverlay? overlay;
+    private WarpOverlay? warpOverlay;
+    private GpuWarp? gpuWarp;
+    private bool gpuUnavailable;
+    private TimeSpan lastGpuFrame;
+    private Task<Bitmap?>? pendingFrame;
+    private (int Generation, Size Size, int Strength, int Sharpness) pendingRequest;
+    private int generation;
+    private TimeSpan captureStarted;
     private IntPtr target;
     private double lastTick;
+    private string? vignetteError;
+    private string? warpError;
 
     public FovEngine(FovSettings settings)
     {
@@ -30,15 +41,25 @@ internal sealed class FovEngine : IDisposable
     public bool IsEnabled { get; private set; }
 
     /// <summary>Current share of the view covered, 0–1.</summary>
-    public double Restriction { get; private set; }
+    private double restriction;
 
-    public double MouseSpeed => sensor?.MouseSpeed ?? 0;
-
-    public string? LastError { get; private set; }
+    public string? LastError => vignetteError ?? warpError;
 
     public void SetTarget(IntPtr handle)
     {
+        if (target == handle) return;
         target = handle;
+        generation++;
+        gpuWarp?.Dispose();
+        gpuWarp = null;
+        if (gpuUnavailable && warpOverlay is not null)
+        {
+            warpOverlay.Dispose();
+            warpOverlay = new WarpOverlay(useComposition: true);
+        }
+        gpuUnavailable = false;
+        overlay?.Conceal();
+        warpOverlay?.Hide();
         if (IsEnabled && !NativeMethods.IsWindow(target)) SetEnabled(false);
     }
 
@@ -47,22 +68,29 @@ internal sealed class FovEngine : IDisposable
         if (enabled == IsEnabled) return;
         if (enabled)
         {
+            if (!settings.UseWarp && !settings.UseVignette) return;
+            vignetteError = null;
+            warpError = null;
             if (target == IntPtr.Zero || !NativeMethods.IsWindow(target))
             {
-                LastError = "대상 창을 찾을 수 없습니다.";
+                vignetteError = "대상 창을 찾을 수 없습니다.";
                 return;
             }
-            try
+            if (settings.UseWarp)
+                warpOverlay = new WarpOverlay(useComposition: true);
+            if (settings.UseVignette)
             {
-                sensor = new MotionSensor();
+                try
+                {
+                    sensor = new MotionSensor();
+                    overlay = new VignetteOverlay();
+                }
+                catch (InvalidOperationException exception)
+                {
+                    vignetteError = exception.Message;
+                    if (warpOverlay is null) return;
+                }
             }
-            catch (InvalidOperationException exception)
-            {
-                LastError = exception.Message;
-                return;
-            }
-            LastError = null;
-            overlay = new VignetteOverlay();
             lastTick = clock.Elapsed.TotalSeconds;
             IsEnabled = true;
             timer.Start();
@@ -76,18 +104,33 @@ internal sealed class FovEngine : IDisposable
             overlay?.Close();
             overlay?.Dispose();
             overlay = null;
-            Restriction = 0;
+            gpuWarp?.Dispose();
+            gpuWarp = null;
+            gpuUnavailable = false;
+            warpOverlay?.Dispose();
+            warpOverlay = null;
+            restriction = 0;
+            vignetteError = null;
+            warpError = null;
+            generation++;
         }
     }
 
     private void Tick()
     {
-        if (sensor is null || overlay is null) return;
         if (!NativeMethods.IsWindow(target))
         {
             SetEnabled(false);
             return;
         }
+        if (warpOverlay is not null)
+            TickWarp(warpOverlay);
+        TickVignette();
+    }
+
+    private void TickVignette()
+    {
+        if (sensor is null || overlay is null) return;
 
         double now = clock.Elapsed.TotalSeconds;
         double elapsed = Math.Clamp(now - lastTick, 0.001, 0.1);
@@ -105,10 +148,10 @@ internal sealed class FovEngine : IDisposable
         double baseLevel = settings.BaseRestrictionPercent / 100.0;
         double maxLevel = Math.Max(baseLevel, settings.MaxRestrictionPercent / 100.0);
         double goal = baseLevel + (maxLevel - baseLevel) * EaseInOut(motion);
-        double tau = goal > Restriction ? AttackSeconds : ReleaseSeconds;
-        Restriction += (goal - Restriction) * (1 - Math.Exp(-elapsed / tau));
+        double tau = goal > restriction ? AttackSeconds : ReleaseSeconds;
+        restriction += (goal - restriction) * (1 - Math.Exp(-elapsed / tau));
 
-        bool show = targetActive && !NativeMethods.IsIconic(target) && Restriction > 0.004;
+        bool show = targetActive && !NativeMethods.IsIconic(target) && restriction > 0.004;
         if (!show)
         {
             overlay.Conceal();
@@ -117,9 +160,123 @@ internal sealed class FovEngine : IDisposable
         if (!NativeMethods.GetWindowRect(target, out var rect)) return;
         var bounds = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
         // Paint first, then show: a layered window shown before its first UpdateLayeredWindow stays empty.
-        overlay.Render(bounds, Restriction);
+        overlay.Render(bounds, restriction);
         if (!overlay.Visible) overlay.Show();
-        LastError = overlay.LastUpdateFailed ? "오버레이를 그리지 못했습니다." : null;
+        vignetteError = overlay.LastUpdateFailed ? "비네트를 그리지 못했습니다." : null;
+    }
+
+    private void TickWarp(WarpOverlay view)
+    {
+        int strength = Math.Clamp(settings.WarpStrength, 0, 100);
+        int sharpness = Math.Clamp(settings.WarpSharpness, 0, 100);
+        var origin = new NativeMethods.NativePoint();
+        if (strength == 0 || !IsTargetActive() ||
+            NativeMethods.IsIconic(target) || !NativeMethods.GetClientRect(target, out var rect) ||
+            !NativeMethods.ClientToScreen(target, ref origin) || rect.Right < 2 || rect.Bottom < 2)
+        {
+            view.Hide();
+            gpuWarp?.Dispose();
+            gpuWarp = null;
+            if (strength == 0) warpError = null;
+            return;
+        }
+
+        var bounds = new Rectangle(origin.X, origin.Y, rect.Right, rect.Bottom);
+        if (!gpuUnavailable)
+        {
+            try
+            {
+                if (gpuWarp is null)
+                {
+                    gpuWarp = new GpuWarp(target, view.Handle, bounds.Size, () => RequestGpuFrame(view));
+                    lastGpuFrame = clock.Elapsed;
+                }
+                if (gpuWarp.Render(target, bounds, strength, sharpness))
+                {
+                    view.ShowOver(bounds, target);
+                    lastGpuFrame = clock.Elapsed;
+                }
+                else
+                {
+                    view.Hide();
+                    if (clock.Elapsed - lastGpuFrame > TimeSpan.FromSeconds(2))
+                        throw new InvalidOperationException("No frame arrived from Windows Graphics Capture.");
+                }
+                warpError = null;
+                return;
+            }
+            catch (Exception exception) when (exception is ExternalException or SharpGenException or
+                NotSupportedException or InvalidOperationException or ArgumentException or DllNotFoundException)
+            {
+                Debug.WriteLine(exception);
+                gpuWarp?.Dispose();
+                gpuWarp = null;
+                gpuUnavailable = true;
+                view.Dispose();
+                warpOverlay = view = new WarpOverlay();
+            }
+        }
+        TickCpuWarp(view, bounds, strength, sharpness);
+    }
+
+    private void RequestGpuFrame(WarpOverlay view)
+    {
+        try
+        {
+            if (view.IsHandleCreated)
+                view.BeginInvoke(() =>
+                {
+                    if (warpOverlay == view && gpuWarp is not null) TickWarp(view);
+                });
+        }
+        catch (InvalidOperationException)
+        {
+            // The overlay handle can disappear while a capture callback is being queued.
+        }
+    }
+
+    private void TickCpuWarp(WarpOverlay view, Rectangle bounds, int strength, int sharpness)
+    {
+        var request = (generation, bounds.Size, strength, sharpness);
+        if (pendingFrame is { IsCompleted: false })
+        {
+            if (clock.Elapsed - captureStarted > TimeSpan.FromMilliseconds(500))
+            {
+                view.Hide();
+                warpError = "대상 화면의 캡처 응답이 지연되고 있습니다.";
+            }
+            else if (pendingRequest.Size != bounds.Size)
+                view.Hide();
+            return;
+        }
+        if (pendingFrame is not null)
+        {
+            Bitmap? frame = pendingFrame.GetAwaiter().GetResult();
+            if (pendingRequest != request)
+                frame?.Dispose();
+            else if (frame is not null)
+            {
+                view.Present(frame, bounds, target);
+                warpError = "GPU 캡처를 사용할 수 없어 CPU 보정을 사용 중입니다.";
+            }
+            else
+            {
+                view.Hide();
+                warpError = "대상 화면을 캡처할 수 없습니다.";
+            }
+        }
+
+        IntPtr handle = target;
+        pendingRequest = request;
+        captureStarted = clock.Elapsed;
+        pendingFrame = Task.Run(() =>
+        {
+            try { return FovWarp.Capture(handle, bounds.Size, strength, sharpness); }
+            catch (Exception exception) when (exception is ExternalException or ArgumentException)
+            {
+                return null;
+            }
+        });
     }
 
     /// <summary>The vignette shows only while the target (or this app, for previewing settings) is in front.</summary>
@@ -137,5 +294,11 @@ internal sealed class FovEngine : IDisposable
     {
         SetEnabled(false);
         timer.Dispose();
+        if (pendingFrame is not null)
+            _ = pendingFrame.ContinueWith(static task =>
+            {
+                if (task.IsCompletedSuccessfully) task.Result?.Dispose();
+                else _ = task.Exception;
+            }, TaskScheduler.Default);
     }
 }

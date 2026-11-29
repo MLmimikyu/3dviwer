@@ -9,12 +9,12 @@ internal static class VideoAnalyzer
 
     public static Task<VideoAnalysis> AnalyzeAsync(string path, IReadOnlyList<double>? inputEvents = null,
         IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = null, IProgress<int>? progress = null,
-        CancellationToken cancellationToken = default, string mouseSpeedUnit = "px/s") =>
-        Task.Run(() => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken, mouseSpeedUnit), cancellationToken);
+        CancellationToken cancellationToken = default, string mouseSpeedUnit = "px/s", FovLookRecording? fovLook = null) =>
+        Task.Run(() => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken, mouseSpeedUnit, fovLook), cancellationToken);
 
     private static VideoAnalysis Analyze(string path, IReadOnlyList<double>? inputEvents,
         IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, IProgress<int>? progress,
-        CancellationToken cancellationToken, string mouseSpeedUnit)
+        CancellationToken cancellationToken, string mouseSpeedUnit, FovLookRecording? fovLook)
     {
         using var capture = new VideoCapture(path);
         if (!capture.IsOpened()) throw new InvalidOperationException("MP4 파일을 열 수 없습니다.");
@@ -28,11 +28,16 @@ internal static class VideoAnalyzer
 
         var samples = new List<AnalysisSample>();
         var orderedSpeeds = mouseSpeeds?.OrderBy(sample => sample.Time).DistinctBy(sample => sample.Time).ToArray();
+        using var lookSegments = File.Exists(FovNativeEstimator.ExecutablePath) &&
+            fovLook is { Samples.Length: > 0 }
+            ? new FovLookSegments(fovLook)
+            : null;
         int speedIndex = 0;
         using var frame = new Mat();
         using var resized = new Mat();
         Mat? previousGray = null;
         double previousBrightness = 0;
+        double previousTime = 0;
         double previousVx = 0;
         double previousVy = 0;
         long index = 0;
@@ -57,6 +62,7 @@ internal static class VideoAnalyzer
                     using var difference = new Mat();
                     Cv2.Absdiff(previousGray, gray, difference);
                     double visualDifference = Cv2.Mean(difference).Val0;
+                    lookSegments?.Observe(previousGray, gray, previousTime, time, visualDifference);
                     var motion = MeasureMotion(previousGray, gray);
                     double? mouseSpeed = FindRecordedSpeed(orderedSpeeds, time, ref speedIndex);
                     double diagonal = Math.Sqrt(gray.Width * gray.Width + gray.Height * gray.Height);
@@ -85,8 +91,9 @@ internal static class VideoAnalyzer
                 previousGray?.Dispose();
                 previousGray = gray.Clone();
                 previousBrightness = brightness;
+                previousTime = time;
                 if (frameCount > 0)
-                    progress?.Report((int)Math.Clamp(index * 100 / frameCount, 0, 100));
+                    progress?.Report((int)Math.Clamp(index * 100 / frameCount, 0, 99));
             }
         }
         finally
@@ -97,10 +104,12 @@ internal static class VideoAnalyzer
         ApplyScreenLagRisk(samples, sampleDelta);
         ApplyInputLagRisk(samples, inputEvents);
         ApplyTemporalExposureRisk(samples);
+        FovPrediction? fov = lookSegments?.PredictAsync(cancellationToken).GetAwaiter().GetResult();
         progress?.Report(100);
         return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration))
         {
-            MouseSpeedUnit = mouseSpeedUnit
+            MouseSpeedUnit = mouseSpeedUnit,
+            Fov = fov ?? FovPrediction.Default
         };
     }
 
@@ -109,7 +118,8 @@ internal static class VideoAnalyzer
         if (speeds is not { Length: > 0 }) return null;
         while (index + 1 < speeds.Length && Math.Abs(speeds[index + 1].Time - time) < Math.Abs(speeds[index].Time - time))
             index++;
-        return speeds[index].Speed;
+        // A speed sample describes a short input bucket. Keep a two-bucket tolerance for capture timing.
+        return Math.Abs(speeds[index].Time - time) <= 2 * InputEventMonitor.MouseSampleSeconds ? speeds[index].Speed : null;
     }
 
     private static double MeasureBrightness(Mat bgrFrame)

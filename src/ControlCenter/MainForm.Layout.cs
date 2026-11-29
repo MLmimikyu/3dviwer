@@ -108,7 +108,7 @@ public sealed partial class MainForm
         brightnessCard.Controls.Add(colorFilterButton);
         colorFilterButton.Location = new Point(16, 178);
 
-        var mouseCard = NewCard(430, 257);
+        var mouseCard = NewCard(430, 261);
         mouseCard.Controls.Add(CardTitle("마우스 절대 속도 제한"));
         mouseSpeedSlider.Dock = DockStyle.None;
         mouseSpeedSlider.Anchor = AnchorStyles.Left | AnchorStyles.Top;
@@ -131,8 +131,8 @@ public sealed partial class MainForm
         mouseToggleButton.Location = new Point(16, 209);
         mouseCard.Controls.Add(mouseToggleButton);
 
-        var fovCard = NewCard(430, 420);
-        fovCard.Controls.Add(fovModuleHost);
+        var fovCard = NewCard(430, 360);
+        fovCard.Controls.Add(fov);
 
         correctionContent.Padding = new Padding(8, 1, 8, 4);
         correctionContent.Controls.Add(CreateAccordionSection("화면 보정", brightnessCard));

@@ -1,6 +1,6 @@
 namespace FovCorrection;
 
-/// <summary>Viewing-angle math for the recommended in-game FOV panel.</summary>
+/// <summary>Viewing-angle calculations for a display and viewing distance.</summary>
 internal static class FovCalculator
 {
     private const double CmPerInch = 2.54;

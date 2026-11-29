@@ -19,16 +19,14 @@ public sealed partial class MainForm : Form
     private readonly ComboBox targetPicker = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, IntegralHeight = false, Font = new Font(UiFont, 10.5F) };
     private readonly Label targetMessage = new() { AutoSize = true, ForeColor = TextMuted, Font = new Font(UiFont, 9.5F) };
     private readonly Button refreshButton = new() { Text = "↻", Width = 34, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
-    private readonly Button correctionToggle = new() { Text = "전체 ON", Width = 146, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Enabled = false, UseVisualStyleBackColor = false, AccessibleName = "모든 보정 켜기", TextAlign = ContentAlignment.MiddleCenter, Margin = Padding.Empty, Padding = Padding.Empty };
+    private readonly Button correctionToggle = new() { Text = "전체 켜기", Width = 146, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Enabled = false, UseVisualStyleBackColor = false, AccessibleName = "모든 보정 켜기", TextAlign = ContentAlignment.MiddleCenter, Margin = Padding.Empty, Padding = Padding.Empty };
     private readonly Button[] tabs = new Button[4];
     private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = TransparentSurface, Visible = false, Margin = Padding.Empty };
     private readonly Form drawerPopup = new() { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, BackColor = TransparentSurface, TransparencyKey = TransparentSurface, TopMost = true };
     private readonly Panel[] pages = new Panel[4];
-    private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = false, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
+    private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
     private readonly List<AccordionSection> integratedSections = new();
-    private readonly Panel fovModuleHost = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
-    private readonly Panel autoFitModuleCard = NewCard(430, 160);
-    private readonly Panel autoFitModuleHost = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+    private readonly FovCorrection.FovView fov = new() { Dock = DockStyle.Fill };
     private readonly Panel recordingPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14), Visible = false };
     private readonly Panel dataPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14), Visible = false };
     private readonly Panel backendHost = new() { Visible = true, Size = new Size(1, 1), Location = new Point(-2, -2) };
@@ -90,8 +88,10 @@ public sealed partial class MainForm : Form
         SetStyle(ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer, true);
 
         ConfigureColorModePicker();
-        colorFilterButton = AccentButton("보정 켜기");
-        mouseToggleButton = AccentButton("마우스 보정 시작");
+        colorFilterButton = AccentButton("화면 보정 켜기");
+        colorFilterButton.AutoSize = false;
+        colorFilterButton.Size = new Size(164, 36);
+        mouseToggleButton = AccentButton("마우스 보정 켜기");
         mouseToggleButton.AutoSize = false;
         mouseToggleButton.Size = new Size(164, 36);
         recordStart = AccentButton("● 녹화 시작");
@@ -113,8 +113,6 @@ public sealed partial class MainForm : Form
         BuildRecordingPage();
         BuildAutoFitPage();
         BuildDataPage();
-        LoadModules();
-        PopulatePluginViews();
 
         backendHost.Controls.Add(recorder);
         backendHost.Controls.Add(calm);
@@ -126,6 +124,7 @@ public sealed partial class MainForm : Form
 
         colorCorrection = new(() => calm.IsFilterEnabled, calm.SetFilterEnabled);
         mouseCorrection = new(() => mouse.IsActive, mouse.SetCorrectionActive);
+        fovCorrection = new(() => fov.IsEnabled, fov.SetEnabled);
         BindEvents();
         InitializeDeveloperTools();
     }
@@ -206,7 +205,6 @@ public sealed partial class MainForm : Form
             drawerAnimationTimer.Stop();
             drawerPopup.Close();
             SetAllCorrections(false);
-            foreach (var view in pluginViews.Values) view.Dispose();
         };
     }
 
@@ -269,6 +267,7 @@ public sealed partial class MainForm : Form
     private void OnTargetSelected()
     {
         if (fillingTargets) return;
+        fov.SetTarget((targetPicker.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero);
         UpdateAutoFitTarget((targetPicker.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero);
         if (targetPicker.SelectedItem is not WindowChoice selected)
         {
@@ -278,7 +277,6 @@ public sealed partial class MainForm : Form
             correctionToggle.Enabled = false;
             SetAllCorrections(false);
             if (drawerOpen && selectedTab < 2) CollapseDrawer();
-            PopulatePluginViews();
             return;
         }
 
@@ -288,7 +286,6 @@ public sealed partial class MainForm : Form
         mouse.UseSharedWindow(selected.Handle, selected.Title);
         correctionToggle.Enabled = true;
         SetFeatureTabsEnabled(true);
-        PopulatePluginViews();
         ApplyColorSettings();
         UpdateCorrectionToggle();
     }
@@ -312,7 +309,7 @@ public sealed partial class MainForm : Form
         bool anyEnabled = Corrections.Any(correction => correction.IsEnabled);
         bool hasTarget = targetPicker.SelectedItem is WindowChoice;
         correctionToggle.Enabled = hasTarget;
-        correctionToggle.Text = anyEnabled ? "전체 OFF" : "전체 ON";
+        correctionToggle.Text = anyEnabled ? "전체 끄기" : "전체 켜기";
         correctionToggle.AccessibleName = anyEnabled ? "모든 보정 끄기" : "모든 보정 켜기";
         correctionToggle.BackColor = !hasTarget
             ? Color.FromArgb(47, 55, 69)
@@ -341,11 +338,11 @@ public sealed partial class MainForm : Form
     }
 
     private void UpdateFilterButton() =>
-        UpdateCorrectionButton(colorFilterButton, colorCorrection.IsEnabled, "보정 켜기", "보정 끄기");
+        UpdateCorrectionButton(colorFilterButton, colorCorrection.IsEnabled, "화면 보정 켜기", "화면 보정 끄기");
 
     private void UpdateMouseButton()
     {
-        UpdateCorrectionButton(mouseToggleButton, mouseCorrection.IsEnabled, "마우스 보정 시작", "마우스 보정 중지");
+        UpdateCorrectionButton(mouseToggleButton, mouseCorrection.IsEnabled, "마우스 보정 켜기", "마우스 보정 끄기");
         mouseSpeedValue.Text = mouse.OutputFailed
             ? "입력 전송 실패"
             : string.Empty;

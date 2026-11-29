@@ -26,6 +26,7 @@ public sealed class MainForm : UserControl
     private InputEventMonitor? inputMonitor;
     private IReadOnlyList<double>? pendingInputEvents;
     private IReadOnlyList<(double Time, double Speed)>? pendingMouseSpeeds;
+    private FovLookRecording? pendingFovLook;
     private string pendingMouseSpeedUnit = "px/s";
     private bool paused;
     private bool stopping;
@@ -218,6 +219,7 @@ public sealed class MainForm : UserControl
         recorder.OnRecordingFailed += Recorder_OnRecordingFailed;
         pendingInputEvents = null;
         pendingMouseSpeeds = null;
+        pendingFovLook = null;
         pendingMouseSpeedUnit = "px/s";
         try
         {
@@ -277,12 +279,12 @@ public sealed class MainForm : UserControl
             bool sidecarsSaved = true;
             try { RecordingSidecars.WriteInputEvents(e.FilePath, inputEvents ?? Array.Empty<double>()); }
             catch { sidecarsSaved = false; }
-            try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds ?? Array.Empty<(double, double)>(), pendingMouseSpeedUnit); }
+            try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds ?? Array.Empty<(double, double)>(), pendingMouseSpeedUnit, pendingFovLook); }
             catch { sidecarsSaved = false; }
             CleanupRecorder();
             statusLabel.Text = "저장 완료 · 분석 준비 중…";
             fileLabel.Text = $"저장 위치: {e.FilePath}";
-            var fallbackInputs = sidecarsSaved ? null : new AnalysisInputs(inputEvents, mouseSpeeds, pendingMouseSpeedUnit, CanCache: false);
+            var fallbackInputs = sidecarsSaved ? null : new AnalysisInputs(inputEvents, mouseSpeeds, pendingMouseSpeedUnit, pendingFovLook, CanCache: false);
             _ = AnalyzeVideoAsync(e.FilePath, fallbackInputs: fallbackInputs);
         });
     }
@@ -423,7 +425,7 @@ public sealed class MainForm : UserControl
             {
                 AnalysisInputs inputs = fallbackInputs ?? LoadAnalysisInputs(fullPath);
                 VideoAnalysis result = await VideoAnalyzer.AnalyzeAsync(fullPath, inputs.Events, inputs.MouseSpeeds,
-                    progress, mouseSpeedUnit: inputs.MouseSpeedUnit);
+                    progress, mouseSpeedUnit: inputs.MouseSpeedUnit, fovLook: inputs.FovLook);
                 return (result, inputs.CanCache);
             }, useCache: fallbackInputs is null));
             if (IsDisposed) return;
@@ -459,6 +461,7 @@ public sealed class MainForm : UserControl
         if (inputMonitor is null) return;
         pendingInputEvents = inputMonitor.Stop();
         pendingMouseSpeeds = inputMonitor.GetMouseSpeeds();
+        pendingFovLook = inputMonitor.GetFovLookRecording();
         pendingMouseSpeedUnit = inputMonitor.MouseSpeedUnit;
         inputMonitor.Dispose();
         inputMonitor = null;
@@ -469,7 +472,7 @@ public sealed class MainForm : UserControl
         bool canCache = true;
         var events = ReadSidecar(RecordingSidecars.InputEventsPath(videoPath), RecordingSidecars.ReadInputEvents);
         var mouseSpeeds = ReadSidecar(RecordingSidecars.MouseSpeedPath(videoPath), RecordingSidecars.ReadMouseSpeedRecording);
-        return new AnalysisInputs(events, mouseSpeeds?.Samples, mouseSpeeds?.Unit ?? "px/s", canCache);
+        return new AnalysisInputs(events, mouseSpeeds?.Samples, mouseSpeeds?.Unit ?? "px/s", mouseSpeeds?.Look, canCache);
 
         T? ReadSidecar<T>(string sidecar, Func<string, T?> read) where T : class
         {
@@ -487,7 +490,7 @@ public sealed class MainForm : UserControl
     }
 
     private sealed record AnalysisInputs(IReadOnlyList<double>? Events,
-        IReadOnlyList<(double Time, double Speed)>? MouseSpeeds, string MouseSpeedUnit, bool CanCache);
+        IReadOnlyList<(double Time, double Speed)>? MouseSpeeds, string MouseSpeedUnit, FovLookRecording? FovLook, bool CanCache);
 
     public bool ConfirmShutdown()
     {

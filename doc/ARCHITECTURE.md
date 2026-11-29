@@ -2,11 +2,11 @@
 
 [프로젝트 홈](../README.md) · [사용 설명서](USER_GUIDE.md) · [명세서 PDF](Calm_Filter_Specification.pdf)
 
-`ControlCenter`는 .NET 8 WinForms 통합 실행 앱입니다. 화면 보정, 마우스 보정, 녹화 프로젝트를 참조하고, FOV 보정 DLL을 실행 시 읽습니다. 대상 창을 고르면 각 기능에 같은 창을 전달합니다. 녹화 이후에는 로컬 영상과 JSON으로 분석 결과를 교환합니다. [프로젝트 참조](../src/ControlCenter/ControlCenter.csproj) · [대상 창 연결](../src/ControlCenter/MainForm.cs#L269)
+`ControlCenter`는 .NET 8 WinForms 통합 실행 앱입니다. 화면 보정, 마우스 보정, 녹화, FOV 보정 프로젝트를 빌드 시 참조합니다. 대상 창을 고르면 각 기능에 같은 창을 전달합니다. 녹화 이후에는 로컬 영상과 JSON으로 분석 결과를 교환합니다. [프로젝트 참조](../src/ControlCenter/ControlCenter.csproj) · [대상 창 연결](../src/ControlCenter/MainForm.cs#L269)
 
 ## 실행 구조
 
-`ControlCenter.exe`가 시작되면 `Program.Main → Application.Run(new MainForm())`으로 들어갑니다. `MainForm`은 세 프로젝트의 `MainForm` 클래스가 제공하는 `UserControl`을 `IntegratedMode`로 생성하고, 숨겨진 호스트 패널에 넣습니다. 화면에 보이는 통합 UI의 버튼과 슬라이더가 이 객체의 메서드를 직접 호출합니다. 세 프로젝트를 단독 실행하면 각 프로젝트의 `Program.cs`가 같은 컨트롤을 각자의 창에 띄웁니다. [통합 진입점](../src/ControlCenter/Program.cs) · [통합 컨트롤 생성](../src/ControlCenter/MainForm.cs#L34) · [호스트 연결](../src/ControlCenter/MainForm.cs#L119) · [단독 실행 예시](../src/WindowRecorder/Program.cs)
+`ControlCenter.exe`가 시작되면 `Program.Main → Application.Run(new MainForm())`으로 들어갑니다. `MainForm`은 세 프로젝트의 `MainForm` 클래스가 제공하는 `UserControl`을 `IntegratedMode`로 생성하고, 숨겨진 호스트 패널에 넣습니다. 화면에 보이는 통합 UI의 버튼과 슬라이더가 이 객체의 메서드를 직접 호출합니다. FOV는 통합보정 카드에 표시하는 `FovView`를 사용합니다. 세 프로젝트를 단독 실행하면 각 프로젝트의 `Program.cs`가 같은 컨트롤을 각자의 창에 띄웁니다. [통합 진입점](../src/ControlCenter/Program.cs) · [통합 컨트롤 생성](../src/ControlCenter/MainForm.cs#L34) · [호스트 연결](../src/ControlCenter/MainForm.cs#L119) · [단독 실행 예시](../src/WindowRecorder/Program.cs)
 
 ```mermaid
 flowchart TB
@@ -15,7 +15,7 @@ flowchart TB
         host --> color[CalmFilter UserControl]
         host --> mouse[MouseSmootherWindows UserControl]
         host --> record[WindowRecorder UserControl]
-        host --> fov["FovCorrection · 모듈 DLL"]
+        host --> fov["FovCorrection UserControl"]
         mouse --> output[마우스 출력 스레드]
         color --> capture[백그라운드 화면 캡처]
         record --> analyze[백그라운드 영상 분석]
@@ -30,7 +30,7 @@ flowchart TB
     linkStyle default stroke:#53708f,stroke-width:2px;
 ```
 
-대상 목록은 Win32 `EnumWindows`로 보이는 제목 있는 최상위 창을 모아서 만듭니다. 목록을 갱신할 때는 가능한 한 기존 `HWND`를 유지합니다. 새 창을 선택하면 통합 `MainForm`이 같은 핸들을 세 컨트롤에 전달합니다. UI 상태는 WinForms 타이머로 갱신합니다. `Modules`의 선택적 DLL도 앱과 같은 프로세스에 로드되어 지정된 인터페이스로 화면을 제공합니다. [창 목록](../src/Shared/WindowCatalog.cs) · [기존 선택 유지](../src/Shared/WindowChoiceList.cs) · [이벤트와 대상 전달](../src/ControlCenter/MainForm.cs#L133) · [로컬 모듈 로더](../src/ControlCenter/MainForm.Modules.cs#L35)
+대상 목록은 Win32 `EnumWindows`로 보이는 제목 있는 최상위 창을 모아서 만듭니다. 목록을 갱신할 때는 가능한 한 기존 `HWND`를 유지합니다. 새 창을 선택하면 통합 `MainForm`이 같은 핸들을 각 컨트롤에 전달합니다. UI 상태는 WinForms 타이머로 갱신합니다. FOV 설정에는 통합보정 섹션에 배치한 `FovView`를 사용합니다. [창 목록](../src/Shared/WindowCatalog.cs) · [기존 선택 유지](../src/Shared/WindowChoiceList.cs) · [이벤트와 대상 전달](../src/ControlCenter/MainForm.cs#L133)
 
 ## 이 프로젝트에서 C#을 선택할 이유
 
@@ -50,7 +50,7 @@ flowchart TB
 | 디렉터리 | `src/` 아래에 기능별 C# 프로젝트를 배치합니다. `src/Shared/`는 여러 프로젝트에서 사용하는 공통 소스를 보관합니다. |
 | 네임스페이스 | `CalmFilter.MainForm`과 `WindowRecorder.MainForm`처럼 같은 클래스명을 구분합니다. C#과 C++ 모두 네임스페이스로 이름 범위를 구성할 수 있습니다. [세 컨트롤을 구분하는 코드](../src/ControlCenter/MainForm.cs#L35) · [C++ 네임스페이스](https://learn.microsoft.com/en-us/cpp/cpp/namespaces-cpp) |
 | 프로젝트와 어셈블리 | `.csproj`가 어떤 소스를 컴파일하고 어떤 결과물을 참조하는지 정합니다. 통합 앱이 세 기능을 빌드 결과물로 참조하고, 각 프로젝트의 진입점은 단독 실행을 제공합니다. [프로젝트 참조](../src/ControlCenter/ControlCenter.csproj#L17) · [단독 실행 진입점](../src/WindowRecorder/Program.cs) |
-| 프로세스 | 통합 실행에서 세 컨트롤은 `ControlCenter.exe`의 프로세스에 함께 있습니다. 직접 호출과 이벤트 공유가 간단해지는 대신, 프로세스 수준의 장애 격리는 없습니다. 개별 실행 파일을 실행하면 각자의 프로세스에서 동작합니다. |
+| 프로세스 | 통합 실행에서 각 컨트롤은 `ControlCenter.exe`의 프로세스에 함께 있습니다. 직접 호출과 이벤트 공유가 간단해지는 대신, 프로세스 수준의 장애 격리는 없습니다. 개별 실행 파일을 실행하면 각자의 프로세스에서 동작합니다. |
 
 이 프로젝트에 쓰인 일반적인 .NET 빌드에서는 C#이 중간 언어(CIL)와 메타데이터로 컴파일되고 런타임의 JIT가 기계어로 변환합니다. **네이티브 OpenCV와 그 바인딩**은 이 앱이 C++ 코드와 연결되는 대표적인 지점입니다. Windows 앱 UI는 **WinForms**에서 가져옵니다. C++로도 Win32 창과 메시지 루프를 구현할 수 있습니다. 이 저장소에서 C#을 선택할 구체적인 이점은 **WinForms 컨트롤과 .NET 라이브러리를 단독·통합 실행에서 함께 재사용할 수 있다는 점**입니다. [관리 코드 실행 과정](https://learn.microsoft.com/en-us/dotnet/standard/managed-execution-process) · [C++ Win32 창 예제](https://learn.microsoft.com/en-us/windows/win32/learnwin32/creating-a-window)
 
@@ -70,10 +70,10 @@ WinForms와 Win32 호출, `win-x64` 패키지 조합은 Windows x64를 배포 �
 | 통합 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` | 데이터 탭에서 수동 저장. 불러올 때 이 파일을 먼저 확인 |
 | 단독 CalmFilter 설정 | `%LOCALAPPDATA%\CalmFilter\settings.json` | 단독 화면 보정 화면에서 저장하고 시작할 때 읽음 |
 | FOV 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\fov-settings.json` | FOV 화면에서 조정할 때 저장 |
-| 추가 DLL과 빌드 산출물 | 실행 파일 옆 `Modules\*.dll`. 기본 디버그 실행 파일은 `src\ControlCenter\bin\x64\Debug\net8.0-windows\win-x64\ControlCenter.exe` | 앱 시작 시 DLL 검색. 빌드 설정과 배포 경로에 따라 실행 폴더가 달라짐 |
+| 빌드 산출물 | 배치 파일로 실행하는 빌드는 `src\ControlCenter\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64\ControlCenter.exe` | 빌드 설정과 배포 경로에 따라 달라짐 |
 | 저장소 제공 샘플 | `<저장소>\test-videos\` | 데이터 탭의 테스트 영상 폴더 버튼은 실행 위치의 상위 폴더에서 이 디렉터리 검색 |
 
-[수동 결과 저장](../src/WindowRecorder/MainForm.cs#L358) · [통합 설정 경로](../src/ControlCenter/MainForm.Settings.cs#L7) · [단독 설정 경로](../src/CalmFilter/MainForm.cs#L322) · [DLL 검색](../src/ControlCenter/MainForm.Modules.cs#L35) · [테스트 영상 폴더](../src/ControlCenter/MainForm.cs#L383)
+[수동 결과 저장](../src/WindowRecorder/MainForm.cs#L358) · [통합 설정 경로](../src/ControlCenter/MainForm.Settings.cs#L7) · [단독 설정 경로](../src/CalmFilter/MainForm.cs#L322) · [테스트 영상 폴더](../src/ControlCenter/MainForm.cs#L383)
 
 ```text
 <사용자가 선택한 녹화 폴더>/
@@ -118,7 +118,7 @@ WinForms와 Win32 호출, `win-x64` 패키지 조합은 Windows x64를 배포 �
 └── test-videos/                      루트에서 바로 열 수 있는 테스트 자료
 ```
 
-실행 배치는 배치 파일이 있는 `src/`를 기준으로 FOV 프로젝트를 빌드합니다. FOV 프로젝트가 참조하는 제어 센터도 함께 빌드되며, FOV DLL은 제어 센터 출력 폴더의 `Modules/`로 복사됩니다. 테스트 영상 버튼은 앱 출력 폴더에서 상위 폴더를 따라 올라가 루트의 `test-videos/`를 찾습니다. [실행 배치](../src/Run-ControlCenter.cmd) · [FOV 빌드 설정](../src/FovCorrection/FovCorrection.csproj) · [테스트 영상 열기](../src/ControlCenter/MainForm.cs#L384)
+실행 배치는 `ControlCenter`를 빌드하고 실행합니다. FOV 프로젝트도 프로젝트 참조를 통해 함께 빌드됩니다. 테스트 영상 버튼은 앱 출력 폴더에서 상위 폴더를 따라 올라가 루트의 `test-videos/`를 찾습니다. [실행 배치](../src/Run-ControlCenter.cmd) · [FOV 빌드 설정](../src/FovCorrection/FovCorrection.csproj) · [테스트 영상 열기](../src/ControlCenter/MainForm.cs#L384)
 
 ## 창 선택과 실시간 보정
 
@@ -151,7 +151,7 @@ flowchart TB
     raw -->|물리 이동량 dx, dy| mouse
     raw -->|같은 물리 이동량| recorder
     mouse -->|SendInput으로 상쇄 및 재출력| target
-    fov -->|비네트 오버레이| target
+    fov -->|FOV 보정 오버레이| target
     classDef panel fill:#1b293f,stroke:#53708f,color:#dfebf9;
     classDef accent fill:#4fe7c2,stroke:#4fe7c2,color:#101b2d;
     class target,input,color,overlay,raw,mouse,recorder,fov panel;
@@ -163,7 +163,7 @@ flowchart TB
 
 - **화면 보정**은 약 300ms 간격으로 대상 창을 캡처합니다. 화면 중앙을 축소 샘플링해 밝기, 그림자·하이라이트 비율, 색상과 채도를 구합니다. `CalmFilter.MainForm`이 이 값과 사용자 설정으로 색조·불투명도를 정하면, `OverlayForm`이 대상 창을 따라다니며 표시값을 부드럽게 전환합니다. 마우스 클릭은 오버레이를 통과합니다. [장면 분석](../src/CalmFilter/ScreenColorAnalyzer.cs#L10) · [보정 선택](../src/CalmFilter/MainForm.cs#L200) · [오버레이](../src/CalmFilter/OverlayForm.cs#L40)
 - **마우스 보정**은 대상 창이 포그라운드일 때 감도와 속도 상한을 적용합니다. 감도 100%, 부드러움 0%에서는 상한을 넘는 이동만 상쇄하는 경로를 사용할 수 있습니다. 녹화기는 같은 Raw Input에서 물리 이동량을 받습니다. [마우스 보정 엔진](../src/MouseSmootherWindows/MouseSmootherEngine.cs#L141) · [Raw Input 연결](../src/ControlCenter/MainForm.cs#L119)
-- **FOV 보정**은 마우스 이동 속도와 이동 키를 읽어 대상 창의 가장자리에 비네트를 표시합니다. 모니터 크기와 시청 거리로 계산하는 시야각은 게임 설정을 조절할 때 참고할 값으로 표시합니다. [엔진](../src/FovCorrection/FovEngine.cs) · [시야각 보정 사용법](guides/FOV_CORRECTION.md)
+- **FOV 보정**은 마우스 이동 속도와 이동 키를 읽어 대상 창의 가장자리에 비네트를 표시합니다. 캡처한 클라이언트 화면의 중앙을 확대하고 주변을 압축하며, 두 효과를 동시에 적용할 수 있습니다. [엔진](../src/FovCorrection/FovEngine.cs) · [시야각 보정 사용법](guides/FOV_CORRECTION.md)
 
 ### 밝기와 색상 계산
 
@@ -303,19 +303,18 @@ flowchart LR
 
 ### 자동맞춤이 바꾸는 값
 
-밝기와 마우스 속도는 저장된 샘플에서 평균 `μ = sum(x) / n`과 모집단 분산 `σ² = sum((x − μ)²) / n`을 구합니다. 마우스 값이 없는 샘플은 마우스 통계에서 제외합니다. 아래 계산값은 설정 범위로 제한한 뒤 반올림합니다. [분석 결과 통계](../src/WindowRecorder/VideoAnalysis.cs#L30) · [자동맞춤 계산](../src/ControlCenter/CorrectionSettings.cs#L34)
+각 고유 보고서에서 정규화된 지표를 먼저 계산합니다. 영상 길이와 상관없이 각 보고서의 결과를 한 번씩 반영합니다. 시계열 평균과 분산은 분석 결과의 통계를 표시할 때 사용합니다. [자동맞춤 계산](../src/ControlCenter/CorrectionAutoFit.cs)
 
-| 설정 | 적용 공식 |
+| 설정 | 적용 규칙 |
 | --- | --- |
-| 밝기 임곗값 | 밝기 평균 `μ`, 범위 0–255 |
-| 필터 감도 | `100 × sqrt(밝기 분산) / 127.5`, 범위 0–100% |
-| 색상 모드 | 평균 RGB에서 자홍, 청색, 적색, 녹색 순으로 편차 검사. 차이가 18 이상인 첫 모드 선택. 해당 조건이 없으면 자동 균형 |
-| 마우스 절대 감도 | `100 × 1000 / 평균 속도`, 범위 10–300% |
-| 마우스 최대 속도 | `(평균 속도 + 2 × 속도 표준편차) × (절대 감도 / 100)`, 범위 50–20,000 counts/s |
+| 밝기 임곗값 | 0–1로 정규화한 밝기의 중앙값과 30백분위에 어두운 장면 보정량을 더한 뒤 40–200으로 제한 |
+| 필터 감도 | 밝기 10–90백분위 범위, 암부, 눈부심, 위험도에 따라 조정하고 15–85%로 제한 |
+| 색상 모드 | 영상별 RGB 채널 비중의 중앙값으로 색상 편향 판정 |
+| 마우스 절대 감도 | 움직이는 샘플의 60백분위를 기준 속도 1,000/초와 비교하고 제곱근으로 스케일을 완화. 빠른 움직임 구간의 위험도가 높으면 감도를 더 낮추며 최종 범위는 65–150% |
+| 마우스 최대 속도 | 움직이는 샘플이 5개 이상일 때 95백분위를 기본으로 사용. 대표 속도의 4배를 상한으로 두고 절대 감도와 위험도 여유량을 반영. 추천 상한값을 900 counts/s 이상으로 유지 |
+| 중앙 확대 | 신뢰할 만한 로컬 가로 FOV 추정값을 신뢰도로 가중. 80°까지 0%를 사용하고 120°까지 확대를 늘리되 최대 65%로 제한 |
 
-예를 들어 밝기 샘플이 `100, 200`이면 임곗값은 `150`, 표준편차는 `50`, 필터 감도는 `39%`입니다. 마우스 샘플이 `500, 1500`이면 감도는 `100%`, 최대 속도는 `2,000 counts/s`입니다. 유효한 마우스 속도 평균이 없는 분석은 현재 마우스 설정을 사용합니다. [계산 범위](../src/ControlCenter/CorrectionSettings.cs#L11) · [RGB 모드 추천](../src/CalmFilter/ColorFilterModes.cs#L35)
-
-자동맞춤은 여러 JSON을 누적해 같은 분석 결과를 한 번만 반영합니다. 고유 분석 결과별로 지표를 평균하고, 적용된 보정값과 건수를 표시합니다. 대상 창이 바뀌거나 누적 초기화를 실행하면 목록이 비워집니다. **HEX 가져오기·내보내기**로 현재 보정값을 주고받을 수 있습니다. [계산 규칙](../src/ControlCenter/CorrectionSettings.cs#L34) · [파일 목록과 적용](../src/ControlCenter/MainForm.Settings.cs) · [HEX 변환](../src/ControlCenter/CorrectionSettings.cs#L80)
+영상별 분석 정보가 부족한 보정은 현재 값을 사용합니다. 같은 결과가 여러 경로에 있으면 신뢰할 만한 FOV 추정값을 담은 사본을 우선합니다. 자동맞춤은 FOV 설정의 확대 강도만 계산하며 보정 스위치는 사용자가 선택합니다. **HEX 가져오기·내보내기**와 설정 JSON은 확대 강도를 공유할 수 있고, 이 필드가 없는 이전 설정을 읽으면 현재 확대 강도를 사용합니다. [파일 목록과 적용](../src/ControlCenter/MainForm.Settings.cs) · [설정 형식](../src/ControlCenter/CorrectionSettings.cs)
 
 ## 부가 기능과 별도 코드
 

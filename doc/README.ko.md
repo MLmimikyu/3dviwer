@@ -22,7 +22,7 @@ flowchart LR
 
 ## 실행
 
-Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 엽니다. 배치 파일이 FOV 모듈을 빌드하고 통합 제어 센터를 실행합니다. 첫 빌드에서 NuGet 패키지를 복원합니다.
+Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 엽니다. 배치 파일이 통합 제어 센터를 빌드하고 실행합니다. 첫 빌드에서 NuGet 패키지를 복원합니다.
 
 ```powershell
 .\src\Run-ControlCenter.cmd
@@ -30,13 +30,13 @@ Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 �
 
 ## 통합보정
 
-**대상 창**을 선택한 뒤 **전체 ON**으로 보정을 켜거나 각 항목을 따로 조정합니다.
+**대상 창**을 선택한 뒤 **전체 켜기**으로 보정을 켜거나 각 항목을 따로 조정합니다.
 
 | 항목 | 조절할 수 있는 값 |
 | --- | --- |
 | 화면 보정 | 밝기 보정 강도, 밝기 판정 기준, 색상 모드, 중앙 기준점 |
 | 마우스 보정 | 절대 속도 상한, 절대 감도, 부드러움 |
-| FOV 보정 | 비네트 강도, 모니터 크기, 시청 거리 |
+| FOV 보정 | 중앙 확대·주변 압축, 선명도, 동적 비네트 |
 
 ## 녹화
 
@@ -44,7 +44,7 @@ Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 �
 
 ## 자동맞춤
 
-**분석 JSON 여러 개 추가**로 결과를 누적합니다. 같은 결과는 파일명이 달라도 한 번만 집계하고, 고유 결과에 같은 가중치를 주어 밝기·색상·마우스 보정값을 계산합니다. 현재 보정값은 HEX로 공유할 수 있습니다.
+**분석 JSON 여러 개 추가**로 결과를 누적합니다. 같은 결과는 파일명이 달라도 한 번만 집계합니다. 밝기·색상·마우스 보정값을 맞추고, 신뢰할 만한 FOV 추정값이 있는 경우 중앙 확대 강도도 조절합니다. 현재 보정값은 HEX로 공유할 수 있습니다.
 
 ## 데이터
 
@@ -56,8 +56,6 @@ Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 �
 | 자동 저장 분석 JSON | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports` |
 | 현재 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` |
 
-새 분석 JSON의 FOV 값은 현재 **보통 · 0점**입니다. 저장된 JSON에 FOV 결과가 있으면 파일의 값을 읽습니다.
-
 ## 문서
 
 | 주제 | 문서 |
@@ -67,6 +65,7 @@ Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 �
 | 보정 | [화면](guides/CALM_FILTER.md) · [마우스](guides/MOUSE_SMOOTHER.md) · [FOV](guides/FOV_CORRECTION.md) |
 | 녹화와 데이터 | [창 녹화기](guides/WINDOW_RECORDER.md) · [개인정보 저장](guides/PRIVACY_STORAGE.md) |
 | 설계 | [아키텍처](ARCHITECTURE.md) · [누적 자동맞춤 설계](AUTO_FIT_OPTIONS.md) · [Calm Filter 설계도](calmfilter_architecture.svg) |
+| FOV 개발 | [핸드오프](FOV_HANDOFF.md) · [시행착오 보고서](FOV_EXPERIMENT_REPORT.md) |
 | 명세 | [Calm Filter 명세서 PDF](Calm_Filter_Specification.pdf) |
 
 실행 프로젝트는 [`src/`](../src/)에 있고 테스트 영상은 루트의 [`test-videos/`](../test-videos/)에서 찾을 수 있습니다.

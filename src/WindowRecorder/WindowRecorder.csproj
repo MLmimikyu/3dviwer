@@ -23,4 +23,26 @@
     <PackageReference Include="ScreenRecorderLib" Version="7.0.1" />
     <Compile Include="..\Shared\BrightnessMetrics.cs" Link="Shared\BrightnessMetrics.cs" />
   </ItemGroup>
+  <Target Name="_BuildFovEstimator"
+          Inputs="$(MSBuildProjectDirectory)\..\FovEstimator\Main.cpp;$(MSBuildProjectDirectory)\..\FovEstimator\Build-FovEstimator.ps1;$(MSBuildProjectFullPath)"
+          Outputs="$(IntermediateOutputPath)FovEstimator.exe">
+    <PropertyGroup>
+      <_RequireFovEstimatorArg Condition="'$(RequireFovEstimator)' == 'true'">-RequireCompiler</_RequireFovEstimatorArg>
+      <_FovEstimatorCompilerArg Condition="'$(FovEstimatorCompiler)' != ''">-CompilerPath &quot;$(FovEstimatorCompiler)&quot;</_FovEstimatorCompilerArg>
+    </PropertyGroup>
+    <Delete Files="$(IntermediateOutputPath)FovEstimator.exe" />
+    <Exec Command="powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\FovEstimator\Build-FovEstimator.ps1&quot; -OutputPath &quot;$(IntermediateOutputPath)FovEstimator.exe&quot; $(_FovEstimatorCompilerArg) $(_RequireFovEstimatorArg)" />
+  </Target>
+  <Target Name="_IncludeFovEstimator" BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="_BuildFovEstimator"
+          Condition="'$(BuildFovEstimator)' != 'false' and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup Condition="Exists('$(IntermediateOutputPath)FovEstimator.exe')">
+      <Content Include="$(IntermediateOutputPath)FovEstimator.exe" Link="FovEstimator.exe"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+               ExcludeFromSingleFile="true" />
+      <FileWrites Include="$(IntermediateOutputPath)FovEstimator.exe" />
+      <FileWrites Include="$(IntermediateOutputPath)FovEstimator.exe.obj"
+                  Condition="Exists('$(IntermediateOutputPath)FovEstimator.exe.obj')" />
+    </ItemGroup>
+  </Target>
 </Project>

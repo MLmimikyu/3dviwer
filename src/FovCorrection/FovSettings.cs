@@ -20,6 +20,14 @@ internal sealed class FovSettings
     /// <summary>Whether held movement keys also narrow the view.</summary>
     public bool ReactToMovementKeys { get; set; } = true;
 
+    public bool UseWarp { get; set; }
+
+    public bool UseVignette { get; set; } = true;
+
+    public int WarpStrength { get; set; } = 35;
+
+    public int WarpSharpness { get; set; } = 30;
+
     public decimal MonitorInches { get; set; } = 27;
 
     public decimal ViewingDistanceCm { get; set; } = 60;

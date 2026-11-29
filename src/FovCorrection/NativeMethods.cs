@@ -14,6 +14,10 @@ internal static class NativeMethods
     internal const int UlwAlpha = 0x02;
     internal const byte AcSrcOver = 0x00;
     internal const byte AcSrcAlpha = 0x01;
+    internal const uint PrintClientFullContent = 0x03;
+    internal const uint SwpKeepBoundsWithoutActivation = 0x0013;
+    internal const int GwlExStyle = -20;
+    internal const uint GwHwndPrev = 3;
 
     internal delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
 
@@ -82,6 +86,28 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetWindowRect(IntPtr handle, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetClientRect(IntPtr handle, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ClientToScreen(IntPtr handle, ref NativePoint origin);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool PrintWindow(IntPtr handle, IntPtr destinationDc, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool SetWindowPos(IntPtr handle, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetWindow(IntPtr handle, uint command);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    internal static extern int GetWindowLong(IntPtr handle, int index);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

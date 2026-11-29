@@ -123,8 +123,7 @@ public sealed partial class MainForm
         };
         hexCard.Controls.AddRange([CardTitle("보정 설정 HEX"), settingsHex, importHex, exportHex]);
 
-        autoFitModuleCard.Controls.Add(autoFitModuleHost);
-        content.Controls.AddRange([fitCard, hexCard, autoFitModuleCard]);
+        content.Controls.AddRange([fitCard, hexCard]);
         pages[2].Controls.Add(content);
     }
 
@@ -185,29 +184,29 @@ public sealed partial class MainForm
             var combined = new Dictionary<string, AutoFitAnalysis>(autoFitAnalyses, StringComparer.OrdinalIgnoreCase);
             foreach (var entry in loaded) combined[entry.Key] = entry.Value;
 
-            var unique = combined.DistinctBy(entry => entry.Value.ContentHash)
+            var unique = combined.GroupBy(entry => entry.Value.ContentHash)
+                .Select(group => group.MaxBy(entry => CorrectionAutoFit.ReliableFovConfidence(entry.Value.Analysis)))
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
             var analyses = unique.Values.Select(entry => entry.Analysis).ToArray();
             int duplicateCount = combined.Count - unique.Count;
-            bool hasVideoSamples = analyses.Any(analysis => analysis.Samples.Count > 0);
-            bool hasMouseSamples = analyses.Any(analysis =>
-                analysis.MouseSpeedSampleCount > 0 && analysis.AverageMouseSpeed > 0);
-            if (!hasVideoSamples && !hasMouseSamples)
+            var fit = await Task.Run(() => CorrectionAutoFit.Calculate(analyses));
+            if (IsDisposed || targetRevision != autoFitTargetRevision) return;
+            if (!fit.HasSettings)
             {
                 autoFitStatus.Text = "이 파일에 자동맞춤에 사용할 샘플이 없습니다.";
                 return;
             }
-            CorrectionSettings applied = CaptureCorrectionSettings().FitTo(analyses);
+            CorrectionSettings applied = fit.ApplyTo(CaptureCorrectionSettings());
             ApplyCorrectionSettings(applied);
             autoFitAnalyses = unique;
-            string videoSettings = hasVideoSamples
+            string videoSettings = fit.HasVideo
                 ? $"밝기  임곗값 {applied.DarkThreshold} · 필터 감도 {applied.BrightnessStrength}%\n" +
                     $"색상  {CalmFilter.ColorFilterModes.Names[applied.ColorModeIndex]}"
                 : "밝기·색상  샘플 없음";
-            string mouseSettings = hasMouseSamples
+            string mouseSettings = fit.HasMouse
                 ? $"마우스  절대 감도 {applied.MouseSensitivity}% · 최대 {applied.MouseMaximumSpeed:N0} counts/s"
                 : "마우스  샘플 없음";
-            autoFitSummary.Text = $"최근 자동맞춤\n누적 {autoFitAnalyses.Count}개 · 결과별 동일 가중 평균\n{videoSettings}\n{mouseSettings}";
+            autoFitSummary.Text = $"최근 자동맞춤\n누적 {autoFitAnalyses.Count}개\n{videoSettings}\n{mouseSettings}";
             autoFitStatus.Text = duplicateCount == 0
                 ? "분석 결과를 적용했습니다."
                 : $"중복 {duplicateCount}개를 제외하고 적용했습니다.";
@@ -232,7 +231,8 @@ public sealed partial class MainForm
         ShowReferencePoint = referencePoint.Checked,
         MouseMaximumSpeed = mouseSpeedSlider.Value,
         MouseSensitivity = mouseSensitivitySlider.Value,
-        MouseSmoothing = mouseSmoothing.Value
+        MouseSmoothing = mouseSmoothing.Value,
+        FovWarpStrength = fov.WarpStrength
     };
 
     private void ApplyCorrectionSettings(CorrectionSettings settings)
@@ -248,6 +248,8 @@ public sealed partial class MainForm
             mouseSpeedSlider.Value = settings.MouseMaximumSpeed;
             mouseSensitivitySlider.Value = settings.MouseSensitivity;
             mouseSmoothing.Value = settings.MouseSmoothing;
+            if (settings.FovWarpStrength is int strength)
+                fov.WarpStrength = strength;
         }
         finally
         {
