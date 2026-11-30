@@ -11,7 +11,7 @@ internal sealed class FovSettings
     /// <summary>Largest share of the view the vignette may cover during fast motion, in percent.</summary>
     public int MaxRestrictionPercent { get; set; } = 35;
 
-    /// <summary>Mouse speed (px/s) at which the vignette reaches its maximum.</summary>
+    /// <summary>Physical mouse speed (counts/s) at which the vignette reaches its maximum.</summary>
     public int FullEffectSpeed { get; set; } = 1800;
 
     /// <summary>Vignette that stays on even when the view is still, in percent.</summary>

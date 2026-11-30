@@ -26,7 +26,7 @@ public sealed partial class MainForm : Form
     private readonly Panel[] pages = new Panel[4];
     private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
     private readonly List<AccordionSection> integratedSections = new();
-    private readonly FovCorrection.FovView fov = new() { Dock = DockStyle.Fill };
+    private readonly FovCorrection.FovView fov = new(useExternalMouseInput: true) { Dock = DockStyle.Fill };
     private readonly Panel recordingPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14), Visible = false };
     private readonly Panel dataPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14), Visible = false };
     private readonly Panel backendHost = new() { Visible = true, Size = new Size(1, 1), Location = new Point(-2, -2) };
@@ -121,6 +121,7 @@ public sealed partial class MainForm : Form
         backendHost.SendToBack();
         calm.RequireSharedWindow();
         mouse.RawMouseMoved += recorder.RecordRelativeMouseMove;
+        mouse.RawMouseMoved += fov.RecordRelativeMouseMove;
 
         colorCorrection = new(() => calm.IsFilterEnabled, calm.SetFilterEnabled);
         mouseCorrection = new(() => mouse.IsActive, mouse.SetCorrectionActive);

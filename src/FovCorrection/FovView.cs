@@ -34,9 +34,11 @@ public sealed class FovView : UserControl
     private readonly Label errorStatus = new() { AutoSize = true, MaximumSize = new Size(390, 0), ForeColor = Color.FromArgb(255, 145, 125), Font = SmallFont, BackColor = Color.Transparent, Location = new Point(4, 266) };
     private readonly Button toggleButton = new() { Width = 164, Height = 36, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, Font = new Font(UiFont, 10F, FontStyle.Bold), Cursor = Cursors.Hand, UseVisualStyleBackColor = false };
 
-    public FovView()
+    public FovView() : this(false) { }
+
+    public FovView(bool useExternalMouseInput)
     {
-        engine = new FovEngine(settings);
+        engine = new FovEngine(settings, useExternalMouseInput);
         BackColor = Card;
         AutoScroll = true;
         Font = BodyFont;
@@ -85,6 +87,8 @@ public sealed class FovView : UserControl
 
     public bool IsEnabled => engine.IsEnabled;
 
+    public void RecordRelativeMouseMove(int dx, int dy) => engine.RecordRelativeMouseMove(dx, dy);
+
     public int WarpStrength
     {
         get => warpStrength.Value;
@@ -113,7 +117,7 @@ public sealed class FovView : UserControl
     private void UpdateValueLabels()
     {
         maxValue.Text = $"{maxRestriction.Value}%";
-        speedValue.Text = $"{fullEffectSpeed.Value} px/s";
+        speedValue.Text = $"{fullEffectSpeed.Value} counts/s";
         baseValue.Text = $"{baseRestriction.Value}%";
         sharpnessValue.Text = $"{warpSharpness.Value}%";
         warpValue.Text = $"{warpStrength.Value}% · {FovWarp.CenterMagnification(warpStrength.Value):0.00}×";

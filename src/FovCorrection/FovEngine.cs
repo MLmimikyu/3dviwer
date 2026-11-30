@@ -17,6 +17,7 @@ internal sealed class FovEngine : IDisposable
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly FovSettings settings;
+    private readonly bool useExternalMouseInput;
     private MotionSensor? sensor;
     private VignetteOverlay? overlay;
     private WarpOverlay? warpOverlay;
@@ -32,9 +33,10 @@ internal sealed class FovEngine : IDisposable
     private string? vignetteError;
     private string? warpError;
 
-    public FovEngine(FovSettings settings)
+    public FovEngine(FovSettings settings, bool useExternalMouseInput)
     {
         this.settings = settings;
+        this.useExternalMouseInput = useExternalMouseInput;
         timer.Tick += (_, _) => Tick();
     }
 
@@ -58,6 +60,7 @@ internal sealed class FovEngine : IDisposable
             warpOverlay = new WarpOverlay(useComposition: true);
         }
         gpuUnavailable = false;
+        ResetVignetteMotion();
         overlay?.Conceal();
         warpOverlay?.Hide();
         if (IsEnabled && !NativeMethods.IsWindow(target)) SetEnabled(false);
@@ -82,7 +85,7 @@ internal sealed class FovEngine : IDisposable
             {
                 try
                 {
-                    sensor = new MotionSensor();
+                    sensor = new MotionSensor(useExternalMouseInput);
                     overlay = new VignetteOverlay();
                 }
                 catch (InvalidOperationException exception)
@@ -116,6 +119,8 @@ internal sealed class FovEngine : IDisposable
         }
     }
 
+    public void RecordRelativeMouseMove(int dx, int dy) => sensor?.RecordRelativeMouseMove(dx, dy);
+
     private void Tick()
     {
         if (!NativeMethods.IsWindow(target))
@@ -132,27 +137,28 @@ internal sealed class FovEngine : IDisposable
     {
         if (sensor is null || overlay is null) return;
 
+        if (!IsTargetActive() || NativeMethods.IsIconic(target))
+        {
+            ResetVignetteMotion();
+            overlay.Conceal();
+            return;
+        }
+
         double now = clock.Elapsed.TotalSeconds;
         double elapsed = Math.Clamp(now - lastTick, 0.001, 0.1);
         lastTick = now;
         sensor.Sample();
 
-        bool targetActive = IsTargetActive();
-        double motion = 0;
-        if (targetActive)
-        {
-            motion = Math.Clamp(sensor.MouseSpeed / Math.Max(1, settings.FullEffectSpeed), 0, 1);
-            if (settings.ReactToMovementKeys && MotionSensor.IsMovementKeyDown())
-                motion = Math.Min(1, motion + MovementKeyWeight);
-        }
+        double motion = Math.Clamp(sensor.MouseSpeed / Math.Max(1, settings.FullEffectSpeed), 0, 1);
+        if (settings.ReactToMovementKeys && MotionSensor.IsMovementKeyDown())
+            motion = Math.Min(1, motion + MovementKeyWeight);
         double baseLevel = settings.BaseRestrictionPercent / 100.0;
         double maxLevel = Math.Max(baseLevel, settings.MaxRestrictionPercent / 100.0);
         double goal = baseLevel + (maxLevel - baseLevel) * EaseInOut(motion);
         double tau = goal > restriction ? AttackSeconds : ReleaseSeconds;
         restriction += (goal - restriction) * (1 - Math.Exp(-elapsed / tau));
 
-        bool show = targetActive && !NativeMethods.IsIconic(target) && restriction > 0.004;
-        if (!show)
+        if (restriction <= 0.004)
         {
             overlay.Conceal();
             return;
@@ -160,9 +166,23 @@ internal sealed class FovEngine : IDisposable
         if (!NativeMethods.GetWindowRect(target, out var rect)) return;
         var bounds = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
         // Paint first, then show: a layered window shown before its first UpdateLayeredWindow stays empty.
-        overlay.Render(bounds, restriction);
-        if (!overlay.Visible) overlay.Show();
-        vignetteError = overlay.LastUpdateFailed ? "비네트를 그리지 못했습니다." : null;
+        if (overlay.Render(bounds, restriction))
+        {
+            if (!overlay.Visible) overlay.Show();
+            vignetteError = null;
+        }
+        else
+        {
+            overlay.Conceal();
+            vignetteError = "비네트를 그리지 못했습니다.";
+        }
+    }
+
+    private void ResetVignetteMotion()
+    {
+        sensor?.Reset();
+        restriction = 0;
+        lastTick = clock.Elapsed.TotalSeconds;
     }
 
     private void TickWarp(WarpOverlay view)

@@ -68,7 +68,7 @@ public sealed class MainForm : UserControl
         var heading = new Label { Text = "Mouse Smoother", Font = new Font(Font.FontFamily, 19, FontStyle.Bold), AutoSize = true };
         var description = new Label
         {
-            Text = "최대 속도는 절대 상한입니다. 부드러움을 높이면 상한까지 부드럽게 가속합니다.",
+            Text = "최대 속도는 절대 상한입니다. 부드러움을 높이면 속도 제한이 걸린 뒤 원래 감도로 더 천천히 돌아옵니다.",
             ForeColor = Color.DimGray, AutoSize = true
         };
         var speedRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
@@ -88,7 +88,7 @@ public sealed class MainForm : UserControl
         buttons.Controls.Add(rightTestButton);
         var warning = new Label
         {
-            Text = "선택된 게임 창에만 적용합니다. 입력을 반대로 상쇄한 뒤 최대 속도 내에서 재생합니다.\nCtrl+Alt+F8은 언제든 보정을 중지합니다. 경쟁 게임이나 안티치트가 있는 게임에서는 사용하지 마세요.",
+            Text = "선택된 게임 창에만 적용하며, 감도와 속도 상한에 필요한 보정량만 적용합니다.\nCtrl+Alt+F8은 언제든 보정을 중지합니다. 경쟁 게임이나 안티치트가 있는 게임에서는 사용하지 마세요.",
             ForeColor = Color.Firebrick, AutoSize = true
         };
 
