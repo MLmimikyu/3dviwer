@@ -185,7 +185,14 @@ public sealed partial class MainForm
             foreach (var entry in loaded) combined[entry.Key] = entry.Value;
 
             var unique = combined.GroupBy(entry => entry.Value.ContentHash)
-                .Select(group => group.MaxBy(entry => CorrectionAutoFit.ReliableFovConfidence(entry.Value.Analysis)))
+                .Select(group => group.MaxBy(entry =>
+                {
+                    VideoAnalysis analysis = entry.Value.Analysis;
+                    double confidence = CorrectionAutoFit.ReliableFovConfidence(analysis);
+                    bool selectedFov = confidence > 0 && loaded.ContainsKey(entry.Key);
+                    bool hasVideoFov = confidence > 0 && analysis.Fov.ModelVersion == FovPrediction.VideoModelVersion;
+                    return (selectedFov, hasVideoFov, confidence);
+                }))
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
             var analyses = unique.Values.Select(entry => entry.Analysis).ToArray();
             int duplicateCount = combined.Count - unique.Count;
@@ -210,6 +217,9 @@ public sealed partial class MainForm
             autoFitStatus.Text = duplicateCount == 0
                 ? "분석 결과를 적용했습니다."
                 : $"중복 {duplicateCount}개를 제외하고 적용했습니다.";
+            autoFitStatus.Text += fit.FovWarpStrength is int strength
+                ? $" FOV 보정 강도 {strength}%."
+                : " 자동맞춤에 사용할 FOV 값이 없습니다.";
         }
         catch (Exception exception)
         {

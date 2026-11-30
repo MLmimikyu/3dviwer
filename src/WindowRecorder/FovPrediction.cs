@@ -18,18 +18,10 @@ public static class FovLabels
 public sealed record FovPrediction(string Label, double? Score = null, string? ModelVersion = null)
 {
     public const string LocalModelVersion = "horizontal-yaw-v1";
+    public const string VideoModelVersion = "shared-rotation-v1";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? Confidence { get; init; }
     public static FovPrediction Default { get; } = new(FovLabels.Normal, 0);
-
-    internal static string LabelForHorizontalDegrees(double degrees) => degrees switch
-    {
-        < 65 => FovLabels.VeryNarrow,
-        < 80 => FovLabels.Narrow,
-        < 100 => FovLabels.Normal,
-        < 115 => FovLabels.Wide,
-        _ => FovLabels.VeryWide
-    };
 
     internal void Validate()
     {

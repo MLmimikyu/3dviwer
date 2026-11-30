@@ -138,7 +138,8 @@ internal sealed record CorrectionAutoFit(
     }
 
     internal static double ReliableFovConfidence(VideoAnalysis report) =>
-        report.Fov is { ModelVersion: FovPrediction.LocalModelVersion, Score: >= 35 and <= 150,
+        report.Fov is { ModelVersion: FovPrediction.LocalModelVersion or FovPrediction.VideoModelVersion,
+            Score: >= 35 and <= 150,
             Confidence: >= MinimumFovConfidence and <= 1 } prediction ? prediction.Confidence!.Value : 0;
 
     private static bool IsChannel(double value) => value is >= 0 and <= LumaScale;

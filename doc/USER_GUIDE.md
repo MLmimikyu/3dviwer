@@ -36,7 +36,7 @@ dotnet run --project .\src\ControlCenter\ControlCenter.csproj -p:Platform=x64
 
 | 파일 | 위치 |
 | --- | --- |
-| 녹화 MP4와 입력 시각·마우스 속도 JSON | 녹화 시작 시 선택한 폴더 |
+| 녹화 MP4와 마우스 입력 시각·속력 JSON | 녹화 시작 시 선택한 폴더 |
 | 자동 저장 분석 결과 | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports` |
 | 현재 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\settings\current.json` |
 | FOV 보정 설정 | `%LOCALAPPDATA%\MotionSicknessDetector\fov-settings.json` |

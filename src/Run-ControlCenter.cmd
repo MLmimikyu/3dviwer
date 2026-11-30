@@ -16,8 +16,6 @@ call :find_sdk "%USERPROFILE%\.dotnet\dotnet.exe"
 if not defined VIEWER_DOTNET for /f "delims=" %%D in ('where dotnet.exe 2^>nul') do call :find_sdk "%%D"
 if not defined VIEWER_DOTNET goto :missing_sdk
 
-if not defined FOV_ESTIMATOR_CXX if exist "%VIEWER_TOOLS%\w64devkit\bin\g++.exe" set "FOV_ESTIMATOR_CXX=%VIEWER_TOOLS%\w64devkit\bin\g++.exe"
-
 "%VIEWER_DOTNET%" run --project "ControlCenter\ControlCenter.csproj" -c Release -p:Platform=x64
 if errorlevel 1 goto :failed
 

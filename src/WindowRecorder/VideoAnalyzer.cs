@@ -6,15 +6,26 @@ namespace WindowRecorder;
 internal static class VideoAnalyzer
 {
     private const double SamplesPerSecond = 10.0;
+    private const double FovSamplesPerSecond = 10.0;
+    private const int FovMaxHeight = 480;
 
-    public static Task<VideoAnalysis> AnalyzeAsync(string path, IReadOnlyList<double>? inputEvents = null,
+    public static async Task<(VideoAnalysis Analysis, string? FovError)> AnalyzeAsync(
+        string path, IReadOnlyList<double>? inputEvents = null,
         IReadOnlyList<(double Time, double Speed)>? mouseSpeeds = null, IProgress<int>? progress = null,
-        CancellationToken cancellationToken = default, string mouseSpeedUnit = "px/s", FovLookRecording? fovLook = null) =>
-        Task.Run(() => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken, mouseSpeedUnit, fovLook), cancellationToken);
+        CancellationToken cancellationToken = default, string mouseSpeedUnit = "px/s")
+    {
+        using var fov = FovClassifierPlugin.Start(cancellationToken);
+        var analysis = await Task.Run(
+            () => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken, mouseSpeedUnit, fov),
+            cancellationToken).ConfigureAwait(false);
+        var (prediction, error) = await fov.CompleteAsync().ConfigureAwait(false);
+        progress?.Report(100);
+        return (prediction is null ? analysis : analysis with { Fov = prediction }, error);
+    }
 
     private static VideoAnalysis Analyze(string path, IReadOnlyList<double>? inputEvents,
         IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, IProgress<int>? progress,
-        CancellationToken cancellationToken, string mouseSpeedUnit, FovLookRecording? fovLook)
+        CancellationToken cancellationToken, string mouseSpeedUnit, FovClassifierPlugin fov)
     {
         using var capture = new VideoCapture(path);
         if (!capture.IsOpened()) throw new InvalidOperationException("MP4 파일을 열 수 없습니다.");
@@ -28,89 +39,125 @@ internal static class VideoAnalyzer
 
         var samples = new List<AnalysisSample>();
         var orderedSpeeds = mouseSpeeds?.OrderBy(sample => sample.Time).DistinctBy(sample => sample.Time).ToArray();
-        using var lookSegments = File.Exists(FovNativeEstimator.ExecutablePath) &&
-            fovLook is { Samples.Length: > 0 }
-            ? new FovLookSegments(fovLook)
-            : null;
         int speedIndex = 0;
         using var frame = new Mat();
         using var resized = new Mat();
-        Mat? previousGray = null;
+        using var firstGray = new Mat();
+        using var secondGray = new Mat();
+        using var fovColor = new Mat();
+        using var fovGray = new Mat();
+        Mat gray = firstGray;
+        Mat previousGray = secondGray;
         double previousBrightness = 0;
-        double previousTime = 0;
         double previousVx = 0;
         double previousVy = 0;
+        double previousTimestamp = -1;
+        double fovOrigin = -1;
+        double nextFovTime = 0;
         long index = 0;
 
-        try
+        // Decode once. Materialize a frame only if at least one analysis will use it.
+        while (capture.Grab())
         {
-            while (capture.Read(frame))
+            cancellationToken.ThrowIfCancellationRequested();
+            long frameIndex = index++;
+            bool riskSample = frameIndex % frameStep == 0;
+            bool fovSample = false;
+            double timestamp = 0;
+            if (fov.CanAcceptFrames)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (frame.Empty()) break;
-                if (index++ % frameStep != 0) continue;
+                timestamp = capture.PosMsec / 1000;
+                if (!double.IsFinite(timestamp) || timestamp <= previousTimestamp || timestamp < 0)
+                    timestamp = Math.Max(frameIndex / fps, previousTimestamp + 1 / fps);
+                previousTimestamp = timestamp;
+                if (fovOrigin < 0) fovOrigin = timestamp;
+                fovSample = timestamp + 1e-6 >= nextFovTime;
+                if (fovSample)
+                    nextFovTime = fovOrigin + (Math.Floor((timestamp - fovOrigin + 1e-6) * FovSamplesPerSecond) + 1) / FovSamplesPerSecond;
+            }
 
+            if (!riskSample && !fovSample) continue;
+            if (!capture.Retrieve(frame) || frame.Empty()) break;
+
+            if (riskSample)
+            {
                 double scale = Math.Min(1.0, 480.0 / frame.Width);
                 Cv2.Resize(frame, resized, new OpenCvSharp.Size(), scale, scale, InterpolationFlags.Area);
-                using var gray = new Mat();
                 Cv2.CvtColor(resized, gray, ColorConversionCodes.BGR2GRAY);
-                double brightness = MeasureBrightness(frame);
-                double time = (index - 1) / fps;
-                Scalar bgr = Cv2.Mean(resized);
-                if (previousGray is not null)
-                {
-                    using var difference = new Mat();
-                    Cv2.Absdiff(previousGray, gray, difference);
-                    double visualDifference = Cv2.Mean(difference).Val0;
-                    lookSegments?.Observe(previousGray, gray, previousTime, time, visualDifference);
-                    var motion = MeasureMotion(previousGray, gray);
-                    double? mouseSpeed = FindRecordedSpeed(orderedSpeeds, time, ref speedIndex);
-                    double diagonal = Math.Sqrt(gray.Width * gray.Width + gray.Height * gray.Height);
-                    double movement = 100.0 * Math.Sqrt(motion.Vx * motion.Vx + motion.Vy * motion.Vy) / diagonal / sampleDelta;
-                    double rotation = Math.Abs(motion.RotationDegrees) / sampleDelta;
-                    double acceleration = Math.Sqrt(Math.Pow(motion.Vx - previousVx, 2) + Math.Pow(motion.Vy - previousVy, 2));
-                    double shake = 100.0 * acceleration / diagonal / (sampleDelta * sampleDelta);
-                    double brightnessChange = Math.Abs(brightness - previousBrightness) / sampleDelta;
-
-                    double movementScore = Clamp01(movement / 25.0);
-                    double rotationScore = Clamp01(rotation / 55.0);
-                    double shakeScore = Clamp01(shake / 80.0);
-                    double brightnessScore = Clamp01(brightnessChange / 55.0);
-                    double risk = 100.0 * Clamp01(
-                        movementScore * 0.36 +
-                        rotationScore * 0.32 +
-                        shakeScore * 0.22 +
-                        brightnessScore * 0.10);
-
-                    samples.Add(new AnalysisSample(time, risk, movement, rotation, shake, brightnessChange, visualDifference,
-                        brightness, bgr.Val0, bgr.Val1, bgr.Val2, mouseSpeed));
-                    previousVx = motion.Vx;
-                    previousVy = motion.Vy;
-                }
-
-                previousGray?.Dispose();
-                previousGray = gray.Clone();
-                previousBrightness = brightness;
-                previousTime = time;
-                if (frameCount > 0)
-                    progress?.Report((int)Math.Clamp(index * 100 / frameCount, 0, 99));
             }
-        }
-        finally
-        {
-            previousGray?.Dispose();
+            if (fovSample)
+                SendFovFrame(fov, timestamp, frame, riskSample ? gray : null, fovColor, fovGray);
+            if (!riskSample) continue;
+
+            double brightness = MeasureBrightness(frame);
+            double time = frameIndex / fps;
+            Scalar bgr = Cv2.Mean(resized);
+            if (!previousGray.Empty())
+            {
+                using var difference = new Mat();
+                Cv2.Absdiff(previousGray, gray, difference);
+                double visualDifference = Cv2.Mean(difference).Val0;
+                var motion = MeasureMotion(previousGray, gray);
+                double? mouseSpeed = FindRecordedSpeed(orderedSpeeds, time, ref speedIndex);
+                double diagonal = Math.Sqrt(gray.Width * gray.Width + gray.Height * gray.Height);
+                double movement = 100.0 * Math.Sqrt(motion.Vx * motion.Vx + motion.Vy * motion.Vy) / diagonal / sampleDelta;
+                double rotation = Math.Abs(motion.RotationDegrees) / sampleDelta;
+                double acceleration = Math.Sqrt(Math.Pow(motion.Vx - previousVx, 2) + Math.Pow(motion.Vy - previousVy, 2));
+                double shake = 100.0 * acceleration / diagonal / (sampleDelta * sampleDelta);
+                double brightnessChange = Math.Abs(brightness - previousBrightness) / sampleDelta;
+
+                double movementScore = Clamp01(movement / 25.0);
+                double rotationScore = Clamp01(rotation / 55.0);
+                double shakeScore = Clamp01(shake / 80.0);
+                double brightnessScore = Clamp01(brightnessChange / 55.0);
+                double risk = 100.0 * Clamp01(
+                    movementScore * 0.36 +
+                    rotationScore * 0.32 +
+                    shakeScore * 0.22 +
+                    brightnessScore * 0.10);
+
+                samples.Add(new AnalysisSample(time, risk, movement, rotation, shake, brightnessChange, visualDifference,
+                    brightness, bgr.Val0, bgr.Val1, bgr.Val2, mouseSpeed));
+                previousVx = motion.Vx;
+                previousVy = motion.Vy;
+            }
+
+            (gray, previousGray) = (previousGray, gray);
+            previousBrightness = brightness;
+            if (frameCount > 0)
+                progress?.Report((int)Math.Clamp(index * 100 / frameCount, 0, 99));
         }
 
         ApplyScreenLagRisk(samples, sampleDelta);
         ApplyInputLagRisk(samples, inputEvents);
         ApplyTemporalExposureRisk(samples);
-        FovPrediction? fov = lookSegments?.PredictAsync(cancellationToken).GetAwaiter().GetResult();
-        progress?.Report(100);
         return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration))
         {
-            MouseSpeedUnit = mouseSpeedUnit,
-            Fov = fov ?? FovPrediction.Default
+            MouseSpeedUnit = mouseSpeedUnit
         };
+    }
+
+    private static void SendFovFrame(FovClassifierPlugin fov, double timestamp, Mat frame,
+        Mat? riskGray, Mat resized, Mat gray)
+    {
+        double scale = Math.Min(1, Math.Min((double)FovMaxHeight / frame.Height,
+            FovMaxHeight * 16.0 / (9 * frame.Width)));
+        int width = Math.Max(1, (int)Math.Round(frame.Width * scale));
+        int height = Math.Max(1, (int)Math.Round(frame.Height * scale));
+        if (riskGray is not null && riskGray.Width == width && riskGray.Height == height)
+        {
+            fov.AddFrame(timestamp, riskGray);
+            return;
+        }
+
+        Mat color = frame;
+        if (frame.Width != width || frame.Height != height)
+        {
+            Cv2.Resize(frame, resized, new OpenCvSharp.Size(width, height), 0, 0, InterpolationFlags.Area);
+            color = resized;
+        }
+        Cv2.CvtColor(color, gray, ColorConversionCodes.BGR2GRAY);
+        fov.AddFrame(timestamp, gray);
     }
 
     private static double? FindRecordedSpeed((double Time, double Speed)[]? speeds, double time, ref int index)

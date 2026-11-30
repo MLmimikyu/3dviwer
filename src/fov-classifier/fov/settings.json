@@ -1,0 +1,7 @@
+{
+  "boundaries": [65, 80, 95, 110],
+  "masks": [],
+  "mode_radius_degrees": 4,
+  "minimum_mode_share": 0.65,
+  "minimum_segments": 1
+}

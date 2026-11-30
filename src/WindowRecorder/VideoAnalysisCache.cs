@@ -7,7 +7,7 @@ namespace WindowRecorder;
 internal sealed class VideoAnalysisCache(string directory, string reportDirectory)
 {
     // Bump when analysis changes in a way that invalidates earlier results.
-    private const int AnalysisVersion = 4;
+    private const int AnalysisVersion = 6;
     private const int MaxEntries = 100;
     private const string CacheExtension = ".analysis.json";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -18,8 +18,8 @@ internal sealed class VideoAnalysisCache(string directory, string reportDirector
         Func<string, Task<(VideoAnalysis Analysis, bool CanCache)>> analyze, bool useCache = true)
     {
         string fullPath = Path.GetFullPath(path);
-        CacheEntry? entry = useCache ? ReadEntry(fullPath) : null;
-        if (entry is not null)
+        CacheEntry? entry = ReadEntry(fullPath);
+        if (useCache && entry is not null)
         {
             var (cached, needsReference) = TryLoad(entry);
             if (cached is not null && entry == ReadEntry(fullPath))
@@ -30,8 +30,13 @@ internal sealed class VideoAnalysisCache(string directory, string reportDirector
         }
 
         var (analysis, canCache) = await analyze(fullPath).ConfigureAwait(false);
-        if (canCache && entry is not null && entry == ReadEntry(fullPath))
-            TrySave(entry, analysis);
+        if (entry is not null && entry == ReadEntry(fullPath))
+        {
+            if (useCache && canCache)
+                TrySave(entry, analysis);
+            else
+                TrySaveUncachedReport(entry, analysis);
+        }
         return (analysis, false);
     }
 
@@ -43,10 +48,15 @@ internal sealed class VideoAnalysisCache(string directory, string reportDirector
             if (videoStamp is null) return null;
 
             string pathId = Hash(fullPath);
-            string fovVersion = File.Exists(FovNativeEstimator.ExecutablePath) ? FovPrediction.LocalModelVersion : "";
+            string moduleStamps = Directory.Exists(FovClassifierPlugin.PackagePath)
+                ? string.Join('\n', Directory.EnumerateFiles(FovClassifierPlugin.PackagePath, "*.py")
+                    .Order(StringComparer.Ordinal).Select(PluginFileStamp))
+                : "";
             string key = Hash(FormattableString.Invariant($"{AnalysisVersion}\n{pathId}\n{videoStamp}\n") +
                 string.Join('\n', FileStamp(RecordingSidecars.InputEventsPath(fullPath)),
-                    FileStamp(RecordingSidecars.MouseSpeedPath(fullPath)), fovVersion));
+                    FileStamp(RecordingSidecars.MouseSpeedPath(fullPath)), FovPrediction.VideoModelVersion,
+                    PluginFileStamp(FovClassifierPlugin.PythonPath), moduleStamps,
+                    PluginFileStamp(FovClassifierPlugin.DefaultSettingsPath), PluginFileStamp(FovClassifierPlugin.ConfigPath)));
             string stem = Path.GetFileNameWithoutExtension(fullPath);
             if (stem.Length > 80) stem = stem[..80];
             if (stem.Length > 0 && char.IsHighSurrogate(stem[^1])) stem = stem[..^1];
@@ -59,6 +69,9 @@ internal sealed class VideoAnalysisCache(string directory, string reportDirector
             return null;
         }
     }
+
+    private static string? PluginFileStamp(string? path) =>
+        path is not null && File.Exists(path) ? $"{path}:{FileStamp(path)}" : path;
 
     private static string? FileStamp(string path)
     {
@@ -125,6 +138,18 @@ internal sealed class VideoAnalysisCache(string directory, string reportDirector
         {
             // An unavailable cache must not prevent displaying a fresh analysis.
         }
+    }
+
+    private void TrySaveUncachedReport(CacheEntry entry, VideoAnalysis analysis)
+    {
+        // Preserve the usable risk report while allowing the next analysis to retry FOV or sidecar reads.
+        string fileName = entry.ReportName[..^CacheExtension.Length] + ".uncached" + CacheExtension;
+        try
+        {
+            Directory.CreateDirectory(reportDirectory);
+            VideoAnalysisFile.Save(Path.Combine(reportDirectory, fileName), analysis);
+        }
+        catch (Exception error) when (IsStorageError(error) || error is ArgumentException) { }
     }
 
     private void TrimCache()

@@ -26,11 +26,11 @@ public sealed class MainForm : UserControl
     private InputEventMonitor? inputMonitor;
     private IReadOnlyList<double>? pendingInputEvents;
     private IReadOnlyList<(double Time, double Speed)>? pendingMouseSpeeds;
-    private FovLookRecording? pendingFovLook;
     private string pendingMouseSpeedUnit = "px/s";
     private bool paused;
     private bool stopping;
     private bool analyzing;
+    private CancellationTokenSource? analysisCancellation;
     private string? outputPath;
     private VideoAnalysis? lastAnalysis;
     public bool IntegratedMode { get; set; }
@@ -219,7 +219,6 @@ public sealed class MainForm : UserControl
         recorder.OnRecordingFailed += Recorder_OnRecordingFailed;
         pendingInputEvents = null;
         pendingMouseSpeeds = null;
-        pendingFovLook = null;
         pendingMouseSpeedUnit = "px/s";
         try
         {
@@ -279,12 +278,12 @@ public sealed class MainForm : UserControl
             bool sidecarsSaved = true;
             try { RecordingSidecars.WriteInputEvents(e.FilePath, inputEvents ?? Array.Empty<double>()); }
             catch { sidecarsSaved = false; }
-            try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds ?? Array.Empty<(double, double)>(), pendingMouseSpeedUnit, pendingFovLook); }
+            try { RecordingSidecars.WriteMouseSpeeds(e.FilePath, mouseSpeeds ?? Array.Empty<(double, double)>(), pendingMouseSpeedUnit); }
             catch { sidecarsSaved = false; }
             CleanupRecorder();
             statusLabel.Text = "저장 완료 · 분석 준비 중…";
             fileLabel.Text = $"저장 위치: {e.FilePath}";
-            var fallbackInputs = sidecarsSaved ? null : new AnalysisInputs(inputEvents, mouseSpeeds, pendingMouseSpeedUnit, pendingFovLook, CanCache: false);
+            var fallbackInputs = sidecarsSaved ? null : new AnalysisInputs(inputEvents, mouseSpeeds, pendingMouseSpeedUnit, CanCache: false);
             _ = AnalyzeVideoAsync(e.FilePath, fallbackInputs: fallbackInputs);
         });
     }
@@ -414,6 +413,8 @@ public sealed class MainForm : UserControl
     private async Task AnalyzeVideoAsync(string path, IWin32Window? owner = null, AnalysisInputs? fallbackInputs = null)
     {
         owner ??= DialogOwner;
+        using var cancellation = new CancellationTokenSource();
+        analysisCancellation = cancellation;
         analyzing = true;
         analyzeButton.Enabled = false;
         startButton.Enabled = false;
@@ -421,19 +422,24 @@ public sealed class MainForm : UserControl
         var progress = new Progress<int>(percent => statusLabel.Text = $"영상 분석 중… {percent}%");
         try
         {
+            string? fovError = null;
             var (analysis, cacheHit) = await Task.Run(() => analysisCache.GetOrAnalyzeAsync(path, async fullPath =>
             {
                 AnalysisInputs inputs = fallbackInputs ?? LoadAnalysisInputs(fullPath);
-                VideoAnalysis result = await VideoAnalyzer.AnalyzeAsync(fullPath, inputs.Events, inputs.MouseSpeeds,
-                    progress, mouseSpeedUnit: inputs.MouseSpeedUnit, fovLook: inputs.FovLook);
-                return (result, inputs.CanCache);
+                var (result, error) = await VideoAnalyzer.AnalyzeAsync(fullPath, inputs.Events, inputs.MouseSpeeds,
+                    progress, cancellation.Token, mouseSpeedUnit: inputs.MouseSpeedUnit);
+                fovError = error;
+                return (result, inputs.CanCache && error is null);
             }, useCache: fallbackInputs is null));
             if (IsDisposed) return;
             statusLabel.Text = cacheHit
                 ? "저장된 분석 결과 불러옴"
                 : $"분석 완료 · 최고 위험도 {analysis.PeakRisk:0}/100";
+            if (fovError is not null)
+                statusLabel.Text = $"분석 완료 · {fovError}";
             ShowAnalysis(analysis, owner);
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
             statusLabel.Text = "분석 실패";
@@ -442,6 +448,7 @@ public sealed class MainForm : UserControl
         }
         finally
         {
+            analysisCancellation = null;
             analyzing = false;
             analyzeButton.Enabled = true;
             startButton.Enabled = recorder is null;
@@ -461,7 +468,6 @@ public sealed class MainForm : UserControl
         if (inputMonitor is null) return;
         pendingInputEvents = inputMonitor.Stop();
         pendingMouseSpeeds = inputMonitor.GetMouseSpeeds();
-        pendingFovLook = inputMonitor.GetFovLookRecording();
         pendingMouseSpeedUnit = inputMonitor.MouseSpeedUnit;
         inputMonitor.Dispose();
         inputMonitor = null;
@@ -472,7 +478,7 @@ public sealed class MainForm : UserControl
         bool canCache = true;
         var events = ReadSidecar(RecordingSidecars.InputEventsPath(videoPath), RecordingSidecars.ReadInputEvents);
         var mouseSpeeds = ReadSidecar(RecordingSidecars.MouseSpeedPath(videoPath), RecordingSidecars.ReadMouseSpeedRecording);
-        return new AnalysisInputs(events, mouseSpeeds?.Samples, mouseSpeeds?.Unit ?? "px/s", mouseSpeeds?.Look, canCache);
+        return new AnalysisInputs(events, mouseSpeeds?.Samples, mouseSpeeds?.Unit ?? "px/s", canCache);
 
         T? ReadSidecar<T>(string sidecar, Func<string, T?> read) where T : class
         {
@@ -490,11 +496,15 @@ public sealed class MainForm : UserControl
     }
 
     private sealed record AnalysisInputs(IReadOnlyList<double>? Events,
-        IReadOnlyList<(double Time, double Speed)>? MouseSpeeds, string MouseSpeedUnit, FovLookRecording? FovLook, bool CanCache);
+        IReadOnlyList<(double Time, double Speed)>? MouseSpeeds, string MouseSpeedUnit, bool CanCache);
 
     public bool ConfirmShutdown()
     {
-        if (recorder is null) return true;
+        if (recorder is null)
+        {
+            analysisCancellation?.Cancel();
+            return true;
+        }
         var result = MessageBox.Show(DialogOwner, "녹화를 정지하고 프로그램을 종료할까요?", "녹화 중", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         if (result != DialogResult.Yes) return false;
         StopInputMonitoring();

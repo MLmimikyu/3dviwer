@@ -63,7 +63,7 @@ WinForms와 Win32 호출, `win-x64` 패키지 조합은 Windows x64를 배포 �
 | 데이터 | 기본 위치와 파일명 | 경로를 결정하는 곳 |
 | --- | --- | --- |
 | 원본 창 녹화 | Windows 동영상 폴더(`MyVideos`), `녹화_yyyy-MM-dd_HH-mm-ss.mp4` | 녹화 시작 시 저장 창에서 확정. Windows에서 동영상 폴더를 옮겼다면 그 위치 사용 |
-| 입력 시각·마우스 속도 | `<영상의 전체 경로>.inputs.json`, `.mouse-speed.json` | MP4가 `D:\녹화\게임.mp4`면 `D:\녹화\게임.mp4.inputs.json`과 같은 식으로 생성 |
+| 마우스 입력 시각·속력 | `<영상의 전체 경로>.inputs.json`, `.mouse-speed.json` | MP4가 `D:\녹화\게임.mp4`면 `D:\녹화\게임.mp4.inputs.json`과 같은 식으로 생성 |
 | 자동 저장 분석 결과 | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\reports\<영상 이름>.<변경 확인 키 앞 16자리>.analysis.json` | 영상과 입력 기록의 상태에 맞춰 앱이 이름 생성. 같은 상태의 유효한 결과는 재사용 |
 | 수동 내보내기 분석 결과 | 같은 `reports` 폴더에 `<영상 이름>.analysis.json` 제안 | 내보낼 위치와 파일명은 사용자가 지정 |
 | 분석 캐시 | `%LOCALAPPDATA%\MotionSicknessDetector\analysis\cache\<경로 해시 64자리>.analysis.json` | 결과 파일 이름·절대 경로와 변경 확인 키를 기록. 최대 100개 참조 |
@@ -206,8 +206,8 @@ flowchart TB
         record["WindowRecorder · 창 녹화"]
         openVideo[데이터 탭 · 기존 영상 분석]
         lookup{"유효한 분석 캐시가 있는가"}
-        analyze["VideoAnalyzer · OpenCV 분석"]
-        result["VideoAnalysis · 샘플과 구간"]
+        analyze["VideoAnalyzer · 단일 디코딩과 위험도 분석"]
+        result["VideoAnalysis · 샘플, 구간, FOV"]
         view["AnalysisForm · 그래프와 통계"]
         fit["자동맞춤 · CorrectionSettings.FitTo"]
         apply["MainForm · 화면과 마우스 설정 적용"]
@@ -219,6 +219,10 @@ flowchart TB
         result --> view
         fit --> apply
     end
+
+    fov["Python 프로세스 · 영상 FOV 분류"]
+    analyze -->|샘플 프레임을 메모리로 전달| fov
+    fov -->|각도·레이블·신뢰도| result
 
     subgraph disk ["로컬 디스크"]
         recording[MP4와 입력 기록 JSON]
@@ -245,14 +249,14 @@ flowchart TB
     linkStyle default stroke:#53708f,stroke-width:2px;
 ```
 
-1. **녹화**는 ScreenRecorderLib로 대상 창을 H.264 MP4에 기록합니다. 같은 시간축에 입력 시각(`.inputs.json`), 마우스 속도(`.mouse-speed.json`)을 저장합니다. 녹화가 끝나면 저장한 영상을 분석하는 흐름으로 이어집니다. [녹화 시작](../src/WindowRecorder/MainForm.cs#L169) · [녹화 완료](../src/WindowRecorder/MainForm.cs#L269) · [입력 파일 형식](../src/WindowRecorder/RecordingSidecars.cs#L17)
+1. **녹화**는 ScreenRecorderLib로 대상 창을 H.264 MP4에 기록합니다. 같은 시간축에 마우스 입력 시각(`.inputs.json`)과 방향 없는 속력(`.mouse-speed.json`)을 저장합니다. 녹화가 끝나면 저장한 영상을 분석하는 흐름으로 이어집니다. [녹화 시작](../src/WindowRecorder/MainForm.cs#L169) · [녹화 완료](../src/WindowRecorder/MainForm.cs#L269) · [입력 파일 형식](../src/WindowRecorder/RecordingSidecars.cs#L17)
 2. **캐시 확인**은 영상의 전체 경로와 분석 버전, 원본 및 입력 JSON 두 개의 크기와 수정·생성 시각을 기준으로 이미 저장한 결과를 찾습니다. 캐시에는 변경 확인용 키와 결과 파일 이름·경로가 들어갑니다. 같은 입력의 결과 파일이 발견되면 그 파일로 결과창을 표시합니다. 캐시는 최근 저장된 항목 100개를 보관하고 오래된 참조부터 정리합니다. 분석 결과 파일은 결과 폴더에서 계속 열 수 있습니다. [분석 캐시](../src/WindowRecorder/VideoAnalysisCache.cs)
-3. **영상 분석**은 프로젝트에 포함된 OpenCV를 백그라운드에서 실행합니다. 영상에서 초당 약 10회 특징점의 이동을 추적해 화면 이동·회전·흔들림을 추정하고 밝기 변화를 더합니다. 연속된 유사 프레임, 입력부터 화면이 반응할 때까지 걸린 시간, 최근의 반복 움직임도 위험도에 반영합니다. 완료한 `VideoAnalysis`는 결과창에 표시하고 결과 폴더에 자동 저장합니다. [프레임 분석](../src/WindowRecorder/VideoAnalyzer.cs) · [결과 모델](../src/WindowRecorder/VideoAnalysis.cs)
+3. **영상 분석**은 OpenCV로 원본을 한 번 디코딩합니다. 같은 루프에서 FOV용 회색조 프레임을 골라 Python에 전달합니다. 영상에서 초당 약 10회 특징점의 이동을 추적해 화면 이동·회전·흔들림을 추정하고 밝기 변화를 더합니다. 연속된 유사 프레임, 입력부터 화면이 반응할 때까지 걸린 시간, 최근의 반복 움직임도 위험도에 반영합니다. 완료한 `VideoAnalysis`는 결과창에 표시하고 결과 폴더에 자동 저장합니다. [프레임 분석](../src/WindowRecorder/VideoAnalyzer.cs) · [결과 모델](../src/WindowRecorder/VideoAnalysis.cs)
 4. **결과 열기**는 저장한 분석 JSON을 `VideoAnalysis`로 읽어 새로 분석했을 때와 같은 `AnalysisForm`을 복원합니다. 분석 JSON은 샘플과 위험도 구간을 담으며 원본 영상은 파일 경로로 참조합니다. JSON만으로 그래프를 복원할 수 있고, 영상 재생에는 원본 파일이 필요합니다. [결과 JSON](../src/WindowRecorder/VideoAnalysisFile.cs#L21) · [결과창](../src/WindowRecorder/MainForm.cs)
 
 ### 녹화 입력에서 속도를 얻는 방식
 
-입력 기록은 녹화 시작에 맞춰 `Stopwatch`를 시작하며, 일시정지 시간은 제외합니다. 대상 창이 활성화된 동안 마우스의 상대 이동을 40ms 구간에 모읍니다. 속도는 개별 이동의 길이 `sqrt(dx² + dy²)`를 합산한 뒤 `0.04초`로 나눕니다. 왼쪽으로 10, 오른쪽으로 10 움직이면 이동 거리 합계는 20입니다. Raw Input 기록은 `counts/s`, 커서 좌표 차이를 사용하는 경우에는 `px/s`입니다. 입력 시각은 화면 반응 지연을 추정하는 데도 쓰입니다. [녹화와 입력 타이머](../src/WindowRecorder/MainForm.cs#L214) · [입력 샘플 집계](../src/WindowRecorder/InputEventMonitor.cs#L123)
+입력 기록은 녹화 시작에 맞춰 `Stopwatch`를 시작하며, 일시정지 시간은 제외합니다. 대상 창이 활성화된 동안 마우스의 상대 이동을 40ms 구간에 모읍니다. 속도는 개별 이동의 길이 `sqrt(dx² + dy²)`를 합산한 뒤 `0.04초`로 나눕니다. 왼쪽으로 10, 오른쪽으로 10 움직이면 이동 거리 합계는 20입니다. Raw Input 기록은 `counts/s`, 커서 좌표 차이를 사용하는 경우에는 `px/s`입니다. 마우스 클릭·이동 시각은 화면 반응 지연 추정에 사용합니다. 녹화기는 키보드를 감시하거나 입력 방향을 기록하지 않습니다. [녹화와 입력 타이머](../src/WindowRecorder/MainForm.cs#L214) · [입력 샘플 집계](../src/WindowRecorder/InputEventMonitor.cs#L123)
 
 ### 영상의 이동·회전·흔들림 계산
 
