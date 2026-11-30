@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 
 from fov import AnalysisError, load_settings
-from fov.classify import Classification, InsufficientRotation, classify, summarize
+from fov.classify import FEATURE_NAMES, Classification, InsufficientRotation, classify, summarize
 from fov.plugin import main as plugin_main
 from fov.rotation import Estimate, fit
 
@@ -47,6 +47,12 @@ class ClassifierTests(unittest.TestCase):
         estimate = fit((height, width), pairs)
         self.assertIsNotNone(estimate)
         self.assertAlmostEqual(estimate.degrees, degrees, delta=.25)
+        estimate_features = summarize([estimate], load_settings(None)).features
+        self.assertEqual(len(estimate_features), len(FEATURE_NAMES))
+        self.assertTrue(np.isfinite(estimate_features).all())
+        features = dict(zip(FEATURE_NAMES, estimate_features))
+        self.assertEqual(features["baseline_hfov_degrees"], estimate.degrees)
+        self.assertAlmostEqual(features["quadratic_flow_ratio"], np.tan(np.deg2rad(degrees / 2)) ** 2, delta=.1)
         self.assertIsNone(fit((height, width), [(source, source)] * 4))
 
 

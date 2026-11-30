@@ -4,7 +4,7 @@ import argparse
 import json
 import sys
 
-from . import AnalysisError, _analyze_frames, _analyze_result
+from . import AnalysisError, _analyze_frames, _analyze_result, load_settings
 from .classify import InsufficientRotation
 from .video import pipe_frames
 
@@ -17,15 +17,26 @@ def main(argv=None):
     source.add_argument("video", nargs="?")
     source.add_argument("--frames", action="store_true")
     parser.add_argument("--config")
+    parser.add_argument("--gp-model")
     args = parser.parse_args(argv)
+    version, uncertainty = MODEL_VERSION, None
     try:
+        if args.gp_model:
+            from .gp import load
+            from .gp_workflow import MODEL_VERSION as GP_VERSION, correct
+
+            model = load(args.gp_model)
         if args.frames:
             result = _analyze_frames(pipe_frames(sys.stdin.buffer), config=args.config)
         else:
             result = _analyze_result(args.video, config=args.config)
+        if args.gp_model:
+            result, uncertainty = correct(result, model, load_settings(args.config))
+            if uncertainty is not None:
+                version = GP_VERSION
     except InsufficientRotation as error:
         payload = {"status": "insufficient", "message": str(error)}
-    except AnalysisError as error:
+    except (AnalysisError, OSError, ValueError) as error:
         print(f"fov: {error}", file=sys.stderr)
         return 1
     else:
@@ -33,9 +44,11 @@ def main(argv=None):
             "status": "ok",
             "label": result.label,
             "score": result.degrees,
-            "modelVersion": MODEL_VERSION,
+            "modelVersion": version,
             "confidence": result.confidence,
         }
+    if uncertainty is not None:
+        payload["uncertaintyDegrees"] = uncertainty
     print(json.dumps(payload, allow_nan=False))
     return 0
 

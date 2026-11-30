@@ -4,10 +4,23 @@ import cv2
 import numpy as np
 
 
+ESTIMATE_FEATURE_NAMES = (
+    "coverage_fraction",
+    "valid_pair_fraction",
+    "median_match_count",
+    "reprojection_mean_per_width",
+    "reprojection_p85_per_width",
+    "max_quadrant_bias_per_width",
+    "pair_angle_mad_degrees",
+    "quadratic_flow_ratio",
+)
+
+
 @dataclass
 class Estimate:
     degrees: float
     weight: float
+    features: tuple[float, ...] = ()
 
 
 def background_pair(pair, shape):
@@ -73,12 +86,34 @@ def fit(shape, pairs):
             return None
     pair_degrees = coarse[np.argmin(coarse_losses, axis=0)]
     consistent = np.abs(pair_degrees - degrees) <= 9
-    valid = [is_consistent and residual is not None
-             and spatially_consistent(source, residual, width, height)
-             for is_consistent, (source, _), residual in zip(consistent, pairs, residuals)]
-    if sum(valid) < max(3, np.ceil(.7 * len(pairs))):
+    threshold = max(1., .003 * width)
+    accepted = []
+    residual_scales = []
+    for index, (source, _) in enumerate(pairs):
+        residual = residuals[index]
+        if not consistent[index] or residual is None:
+            continue
+        p85, quadrant_bias = spatial_residuals(source, residual)
+        if p85 <= 2 * threshold and quadrant_bias <= threshold:
+            accepted.append(index)
+            residual_scales.append((p85, quadrant_bias))
+    if len(accepted) < max(3, np.ceil(.7 * len(pairs))):
         return None
-    return Estimate(float(degrees), float(weights[valid].mean() / (1 + error)))
+
+    coverage = float(weights[accepted].mean())
+    accepted_angles = pair_degrees[accepted]
+    p85_errors, quadrant_biases = zip(*residual_scales)
+    features = (
+        coverage,
+        len(accepted) / len(pairs),
+        float(np.median([len(pairs[i][0]) for i in accepted])),
+        error / width,
+        float(np.median(p85_errors)) / width,
+        max(quadrant_biases) / width,
+        float(np.median(np.abs(accepted_angles - np.median(accepted_angles)))),
+        float(np.median([quadratic_flow_ratio(*pairs[i], width) for i in accepted])),
+    )
+    return Estimate(float(degrees), coverage / (1 + error), features)
 
 
 def rays(points, focal):
@@ -86,13 +121,28 @@ def rays(points, focal):
     return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 
 
-def spatially_consistent(source, residual, width, height):
-    threshold = max(1., .003 * width)
-    if np.quantile(np.linalg.norm(residual, axis=1), .85) > 2 * threshold:
-        return False
+def spatial_residuals(source, residual):
+    p85 = float(np.quantile(np.linalg.norm(residual, axis=1), .85))
+    max_bias = 0.
     for x in (-1, 1):
         for y in (-1, 1):
             region = residual[(x * source[:, 0] > 0) & (y * source[:, 1] > 0)]
-            if len(region) >= 6 and np.linalg.norm(np.median(region, axis=0)) > threshold:
-                return False
-    return True
+            if len(region) >= 6:
+                max_bias = max(max_bias, float(np.linalg.norm(np.median(region, axis=0))))
+    return p85, max_bias
+
+
+def quadratic_flow_ratio(source, target, width):
+    # x is expressed as a fraction of the half-width. For small, pure yaw
+    # the quadratic coefficient divided by the offset is tan(HFOV / 2)^2.
+    x = 2 * source[:, 0] / width
+    horizontal = target[:, 0] - source[:, 0]
+    design = np.column_stack((np.ones(len(x)), x * x))
+    offset, curvature = np.linalg.lstsq(design, horizontal, rcond=None)[0]
+    errors = np.abs(horizontal - design @ (offset, curvature))
+    cutoff = max(.25, 2.5 * np.median(errors))
+    weights = np.sqrt(cutoff / np.maximum(errors, cutoff))
+    offset, curvature = np.linalg.lstsq(design * weights[:, None], horizontal * weights, rcond=None)[0]
+    # Guard against unstable ratios when motion near the center is tiny.
+    denominator = np.copysign(max(abs(offset), .1 * abs(np.median(horizontal)), 1e-6), offset)
+    return float(np.clip(curvature / denominator, -5., 10.))

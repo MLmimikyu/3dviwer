@@ -33,6 +33,7 @@ internal sealed class FovClassifierPlugin : IDisposable
     internal static string PackagePath => Path.Combine(DirectoryPath, "fov");
     internal static string ModulePath => Path.Combine(PackagePath, "plugin.py");
     internal static string DefaultSettingsPath => Path.Combine(PackagePath, "settings.json");
+    internal static string? GpModelPath => Environment.GetEnvironmentVariable("FOV_CLASSIFIER_GP_MODEL");
     internal static string? ConfigPath => Environment.GetEnvironmentVariable("FOV_CLASSIFIER_CONFIG");
     internal static string PythonPath =>
         Environment.GetEnvironmentVariable("FOV_CLASSIFIER_PYTHON") is { Length: > 0 } configured
@@ -79,6 +80,12 @@ internal sealed class FovClassifierPlugin : IDisposable
             {
                 startInfo.ArgumentList.Add("--config");
                 startInfo.ArgumentList.Add(Path.GetFullPath(config));
+            }
+
+            if (GpModelPath is { Length: > 0 } model)
+            {
+                startInfo.ArgumentList.Add("--gp-model");
+                startInfo.ArgumentList.Add(Path.GetFullPath(model));
             }
 
             process = new Process { StartInfo = startInfo };
@@ -170,12 +177,19 @@ internal sealed class FovClassifierPlugin : IDisposable
             var reply = JsonSerializer.Deserialize<PluginReply>(await stdout, JsonOptions);
             if (reply?.Status == "insufficient")
                 return (null, null);
-            if (reply is not { Status: "ok", ModelVersion: FovPrediction.VideoModelVersion, Label: not null,
+            if (reply is not { Status: "ok", ModelVersion: FovPrediction.VideoModelVersion or FovPrediction.GpModelVersion, Label: not null,
                     Score: >= 35 and <= 148, Confidence: > 0 and <= 1 } ||
                 !FovLabels.All.Contains(reply.Label))
                 return (null, "FOV 분류기 응답 오류");
 
-            return (new FovPrediction(reply.Label, reply.Score, reply.ModelVersion) { Confidence = reply.Confidence }, null);
+            if (reply.ModelVersion == FovPrediction.GpModelVersion && reply.UncertaintyDegrees is not (>= 0 and <= 5))
+                return (null, "FOV GP 응답 오류");
+
+            return (new FovPrediction(reply.Label, reply.Score, reply.ModelVersion)
+            {
+                Confidence = reply.Confidence,
+                UncertaintyDegrees = reply.UncertaintyDegrees
+            }, null);
         }
         catch (TimeoutException)
         {
@@ -208,5 +222,6 @@ internal sealed class FovClassifierPlugin : IDisposable
         catch (Exception error) when (error is Win32Exception or InvalidOperationException) { }
     }
 
-    private sealed record PluginReply(string? Status, string? Label, double? Score, string? ModelVersion, double? Confidence);
+    private sealed record PluginReply(string? Status, string? Label, double? Score, string? ModelVersion, double? Confidence,
+        double? UncertaintyDegrees);
 }

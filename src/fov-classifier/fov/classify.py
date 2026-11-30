@@ -1,9 +1,12 @@
 from bisect import bisect_right
 from dataclasses import dataclass
 
+from .rotation import ESTIMATE_FEATURE_NAMES
 from .video import AnalysisError
 
 LABELS = ("매우 좁음", "좁음", "보통", "넓음", "매우 넓음")
+FEATURE_VERSION = "lk-rotation-features-v1"
+FEATURE_NAMES = ("baseline_hfov_degrees", "mode_share", "mode_segment_count", *ESTIMATE_FEATURE_NAMES)
 
 
 class InsufficientRotation(AnalysisError):
@@ -15,6 +18,11 @@ class Classification:
     label: str
     degrees: float
     confidence: float
+    features: tuple[float, ...] = ()
+
+
+def label_for_degrees(degrees, settings):
+    return LABELS[bisect_right(settings["boundaries"], degrees)]
 
 
 def summarize(estimates, settings):
@@ -40,8 +48,14 @@ def summarize(estimates, settings):
         remaining -= estimates[i].weight
         if remaining <= 0:
             degrees = estimates[i].degrees
-            return Classification(LABELS[bisect_right(settings["boundaries"], degrees)],
-                                  degrees, confidence)
+            features = ()
+            if all(estimates[j].features for j in mode):
+                fit_features = tuple(
+                    sum(estimates[j].features[k] * estimates[j].weight for j in mode) / mode_weight
+                    for k in range(len(ESTIMATE_FEATURE_NAMES))
+                )
+                features = (float(degrees), mode_share, float(len(mode)), *fit_features)
+            return Classification(label_for_degrees(degrees, settings), degrees, confidence, features)
     raise AssertionError("Weighted median requires positive weights")
 
 

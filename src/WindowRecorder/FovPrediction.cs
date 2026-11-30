@@ -19,14 +19,18 @@ public sealed record FovPrediction(string Label, double? Score = null, string? M
 {
     public const string LocalModelVersion = "horizontal-yaw-v1";
     public const string VideoModelVersion = "shared-rotation-v1";
+    public const string GpModelVersion = "shared-rotation-gp-v1";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? Confidence { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? UncertaintyDegrees { get; init; }
     public static FovPrediction Default { get; } = new(FovLabels.Normal, 0);
 
     internal void Validate()
     {
         if (!FovLabels.All.Contains(Label) || (Score is double score && !double.IsFinite(score)) ||
-            (Confidence is double confidence && !(confidence >= 0 && confidence <= 1)))
+            (Confidence is double confidence && !(confidence >= 0 && confidence <= 1)) ||
+            (UncertaintyDegrees is double uncertainty && !(uncertainty >= 0 && double.IsFinite(uncertainty))))
             throw new InvalidDataException("FOV 라벨 또는 점수가 올바르지 않습니다.");
     }
 }

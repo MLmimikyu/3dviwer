@@ -190,7 +190,7 @@ public sealed partial class MainForm
                     VideoAnalysis analysis = entry.Value.Analysis;
                     double confidence = CorrectionAutoFit.ReliableFovConfidence(analysis);
                     bool selectedFov = confidence > 0 && loaded.ContainsKey(entry.Key);
-                    bool hasVideoFov = confidence > 0 && analysis.Fov.ModelVersion == FovPrediction.VideoModelVersion;
+                    bool hasVideoFov = confidence > 0 && analysis.Fov.ModelVersion is FovPrediction.VideoModelVersion or FovPrediction.GpModelVersion;
                     return (selectedFov, hasVideoFov, confidence);
                 }))
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);

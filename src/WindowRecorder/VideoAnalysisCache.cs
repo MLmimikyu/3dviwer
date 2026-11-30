@@ -56,7 +56,8 @@ internal sealed class VideoAnalysisCache(string directory, string reportDirector
                 string.Join('\n', FileStamp(RecordingSidecars.InputEventsPath(fullPath)),
                     FileStamp(RecordingSidecars.MouseSpeedPath(fullPath)), FovPrediction.VideoModelVersion,
                     PluginFileStamp(FovClassifierPlugin.PythonPath), moduleStamps,
-                    PluginFileStamp(FovClassifierPlugin.DefaultSettingsPath), PluginFileStamp(FovClassifierPlugin.ConfigPath)));
+                    PluginFileStamp(FovClassifierPlugin.DefaultSettingsPath), PluginFileStamp(FovClassifierPlugin.ConfigPath),
+                    PluginFileStamp(FovClassifierPlugin.GpModelPath)));
             string stem = Path.GetFileNameWithoutExtension(fullPath);
             if (stem.Length > 80) stem = stem[..80];
             if (stem.Length > 0 && char.IsHighSurrogate(stem[^1])) stem = stem[..^1];
