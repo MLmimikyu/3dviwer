@@ -94,3 +94,12 @@
 - [`4685bab`](https://github.com/MLmimikyu/3dviwer/commit/4685babf03ecfa9626bd093b5c5711693e2571d7) Add experimental Gaussian process correction for video FOV — Shin Seong
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/a380b518e808...4685babf03ec)
+
+## 2026-11-30 23:17 KST · `master` · MLmimikyu
+
+- [`cfeef6a`](https://github.com/MLmimikyu/3dviwer/commit/cfeef6a5bdbb422e35713ba19a773b23c1c1ce7a) Add GPU FOV correction and stationary-yaw analysis — Codex
+- [`a380b51`](https://github.com/MLmimikyu/3dviwer/commit/a380b518e808468a02fe8d0c39b3603ef452f801) Integrate video-only FOV analysis with shared decoding — Shin Seong
+- [`4685bab`](https://github.com/MLmimikyu/3dviwer/commit/4685babf03ecfa9626bd093b5c5711693e2571d7) Add experimental Gaussian process correction for video FOV — Shin Seong
+- [`b852095`](https://github.com/MLmimikyu/3dviwer/commit/b852095710b07450ebd233edb4acffa9b846215f) Reduce camera jitter in mouse and FOV corrections — MLmimikyu
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/222e34a8a987...b852095710b0)
