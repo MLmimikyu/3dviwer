@@ -88,3 +88,9 @@
 - [`a380b51`](https://github.com/MLmimikyu/3dviwer/commit/a380b518e808468a02fe8d0c39b3603ef452f801) Integrate video-only FOV analysis with shared decoding — Shin Seong
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/cfeef6a5bdbb...a380b518e808)
+
+## 2026-11-30 15:13 KST · `FOV` · sungshen
+
+- [`4685bab`](https://github.com/MLmimikyu/3dviwer/commit/4685babf03ecfa9626bd093b5c5711693e2571d7) Add experimental Gaussian process correction for video FOV — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/a380b518e808...4685babf03ec)
