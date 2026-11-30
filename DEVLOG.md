@@ -82,3 +82,9 @@
 - [`cfeef6a`](https://github.com/MLmimikyu/3dviwer/commit/cfeef6a5bdbb422e35713ba19a773b23c1c1ce7a) Add GPU FOV correction and stationary-yaw analysis — Codex
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/commit/cfeef6a5bdbb)
+
+## 2026-11-30 14:35 KST · `FOV` · sungshen
+
+- [`a380b51`](https://github.com/MLmimikyu/3dviwer/commit/a380b518e808468a02fe8d0c39b3603ef452f801) Integrate video-only FOV analysis with shared decoding — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/cfeef6a5bdbb...a380b518e808)
