@@ -182,16 +182,18 @@ public sealed class MainForm : UserControl
             MessageBox.Show(this, "분석할 창을 선택하세요.", "창 선택", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        overlay = new OverlayForm(selected.Handle);
-        overlay.FormClosed += (_, _) => BeginInvoke(() =>
+        var newOverlay = new OverlayForm(selected.Handle);
+        overlay = newOverlay;
+        newOverlay.FormClosed += (_, _) => BeginInvoke(() =>
         {
+            if (!ReferenceEquals(overlay, newOverlay)) return;
             overlay = null;
             toggleButton.Text = "색상 필터 켜기 (F7)";
             statusLabel.Text = "대상 창이 닫혀 필터를 종료했습니다.";
             windows.Enabled = true;
         });
-        overlay.ShowReferencePoint = referencePoint.Checked;
-        overlay.Show();
+        newOverlay.ShowReferencePoint = referencePoint.Checked;
+        newOverlay.Show();
         windows.Enabled = false;
         toggleButton.Text = "색상 필터 끄기 (F7)";
         statusLabel.Text = "화면 인식 색상 보정 작동 중";

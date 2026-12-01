@@ -52,6 +52,8 @@ public sealed partial class MainForm : Form
     private readonly Label recordStatus = new() { AutoSize = true, ForeColor = TextMuted };
     private readonly System.Windows.Forms.Timer stateTimer = new() { Interval = 400 };
     private readonly System.Windows.Forms.Timer drawerAnimationTimer = new() { Interval = 15 };
+    private readonly System.Windows.Forms.Timer dockAnimationTimer = new() { Interval = 15 };
+    private readonly Button dockButton = ChromeButton("−", "작업 표시줄로 최소화");
     private bool fillingTargets;
     private bool drawerOpen;
     private bool large;
@@ -164,6 +166,15 @@ public sealed partial class MainForm : Form
         UpdateFilterButton();
         UpdateMouseButton();
         drawerAnimationTimer.Tick += AnimateDrawerSections;
+        dockAnimationTimer.Tick += (_, _) => AnimateDockSlide();
+        quickFilterTimer.Tick += (_, _) => PollQuickFilters();
+        Disposed += (_, _) =>
+        {
+            dockAnimationTimer.Dispose();
+            quickFilterTimer.Dispose();
+            quickFilterTrayIcon?.Dispose();
+            CloseQuickFilters(restoreFocus: false);
+        };
         recordStart.Click += (_, _) => recorder.StartSelectedRecording();
         recordPause.Click += (_, _) => recorder.ToggleRecordingPause();
         recordStop.Click += (_, _) => recorder.StopActiveRecording();
@@ -192,8 +203,22 @@ public sealed partial class MainForm : Form
         Resize += (_, _) =>
         {
             if (WindowState == FormWindowState.Minimized)
+            {
                 drawerPopup.Hide();
-            else if (drawerOpen && !drawerPopup.Visible)
+                dockAnimationTimer.Stop();
+                quickFilterChord.ResetProgress();
+                quickFilterTimer.Start();
+                SetQuickFilterTrayVisible(true);
+                return;
+            }
+            if (quickFilterTimer.Enabled)
+            {
+                quickFilterTimer.Stop();
+                SetQuickFilterTrayVisible(false);
+                CloseQuickFilters(restoreFocus: false);
+                RestorePreMinimizeLocation();
+            }
+            if (drawerOpen && !drawerPopup.Visible)
             {
                 PositionDrawerPopup();
                 drawerPopup.Show(this);
@@ -204,6 +229,9 @@ public sealed partial class MainForm : Form
             if (!recorder.ConfirmShutdown()) { e.Cancel = true; return; }
             stateTimer.Stop();
             drawerAnimationTimer.Stop();
+            dockAnimationTimer.Stop();
+            quickFilterTimer.Stop();
+            CloseQuickFilters(restoreFocus: false);
             drawerPopup.Close();
             SetAllCorrections(false);
         };

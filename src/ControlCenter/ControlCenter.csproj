@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\WindowChoice.cs" Link="Shared\WindowChoice.cs" />
     <Compile Include="..\Shared\WindowChoiceList.cs" Link="Shared\WindowChoiceList.cs" />
+    <Compile Include="..\Shared\WindowCatalog.cs" Link="Shared\WindowCatalog.cs" />
     <ProjectReference Include="..\WindowRecorder\WindowRecorder.csproj" />
     <ProjectReference Include="..\FovCorrection\FovCorrection.csproj" />
     <ProjectReference Include="..\CalmFilter\CalmFilter.csproj" />

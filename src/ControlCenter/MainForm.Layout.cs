@@ -13,13 +13,12 @@ public sealed partial class MainForm
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
         var mark = new Label { Text = "M", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(13, 25, 39), BackColor = Accent, Font = new Font(UiFont, 13F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 8, 0, 8) };
         var title = new Label { Text = "MOTION SICKNESS", Dock = DockStyle.Fill, ForeColor = TextMain, Font = new Font(UiFont, 10F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0), Cursor = Cursors.SizeAll };
-        var minimize = ChromeButton("−", "서랍 접기");
         var expand = ChromeButton("□", "패널 크기 전환");
         var close = ChromeButton("×", "종료");
         close.FlatAppearance.MouseOverBackColor = Color.FromArgb(169, 56, 69);
         layout.Controls.Add(mark, 0, 0);
         layout.Controls.Add(title, 1, 0);
-        layout.Controls.Add(minimize, 2, 0);
+        layout.Controls.Add(dockButton, 2, 0);
         layout.Controls.Add(expand, 3, 0);
         layout.Controls.Add(close, 4, 0);
         bar.Controls.Add(layout);
@@ -29,7 +28,7 @@ public sealed partial class MainForm
             control.MouseMove += ContinueDrag;
             control.MouseUp += (_, _) => dragging = false;
         }
-        minimize.Click += (_, _) => CollapseDrawer();
+        dockButton.Click += (_, _) => MinimizeToTaskbar();
         expand.Click += (_, _) => ToggleExpanded();
         close.Click += (_, _) => Close();
         return bar;
