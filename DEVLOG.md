@@ -103,3 +103,9 @@
 - [`b852095`](https://github.com/MLmimikyu/3dviwer/commit/b852095710b07450ebd233edb4acffa9b846215f) Reduce camera jitter in mouse and FOV corrections — MLmimikyu
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/222e34a8a987...b852095710b0)
+
+## 2026-12-01 17:38 KST · `master` · MLmimikyu
+
+- [`52267d0`](https://github.com/MLmimikyu/3dviwer/commit/52267d0783b31f84cef80e531ec3f01360d13387) Add FOV stabilization demo and recording comparison — MLmimikyu
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/b852095710b0...52267d0783b3)
