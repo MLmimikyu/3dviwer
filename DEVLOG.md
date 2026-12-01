@@ -109,3 +109,9 @@
 - [`52267d0`](https://github.com/MLmimikyu/3dviwer/commit/52267d0783b31f84cef80e531ec3f01360d13387) Add FOV stabilization demo and recording comparison — MLmimikyu
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/b852095710b0...52267d0783b3)
+
+## 2026-12-01 20:49 KST · `master` · MLmimikyu
+
+- [`4a4b0a9`](https://github.com/MLmimikyu/3dviwer/commit/4a4b0a97627d43bbcabbfad73de88421faf51331) Add minimized quick filter wheel with pointer targeting — MLmimikyu
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/52267d0783b3...4a4b0a97627d)
