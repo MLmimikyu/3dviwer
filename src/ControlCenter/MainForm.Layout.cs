@@ -131,7 +131,7 @@ public sealed partial class MainForm
         mouseToggleButton.Location = new Point(16, 209);
         mouseCard.Controls.Add(mouseToggleButton);
 
-        var fovCard = NewCard(430, 360);
+        var fovCard = NewCard(430, 402);
         fovCard.Controls.Add(fov);
 
         correctionContent.Padding = new Padding(8, 1, 8, 4);
@@ -195,7 +195,7 @@ public sealed partial class MainForm
         videoFolder.Click += OpenVideoFolder;
         foldersCard.Controls.AddRange([CardTitle("로컬 폴더"), dataFolder, videoFolder]);
 
-        content.Controls.AddRange([analysisCard, settingsCard, foldersCard]);
+        content.Controls.AddRange([analysisCard, BuildStabilizationComparisonCard(), settingsCard, foldersCard]);
         dataPage.Controls.Add(content);
     }
 

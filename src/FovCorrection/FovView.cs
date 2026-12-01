@@ -27,11 +27,12 @@ public sealed class FovView : UserControl
     private readonly Label warpValue = ValueLabel();
     private readonly CheckBox useWarp = EffectCheckBox("중앙 확대 · 주변 압축", 2);
     private readonly CheckBox useVignette = EffectCheckBox("동적 비네트", 102);
+    private readonly CheckBox useStabilizationDemo = EffectCheckBox("실시간 흔들림 안정화 (데모)", 268);
     private readonly Label maxValue = ValueLabel();
     private readonly Label speedValue = ValueLabel();
     private readonly Label baseValue = ValueLabel();
     private readonly CheckBox movementKeys = new() { Text = "이동 키(WASD·방향키) 반영", AutoSize = true, ForeColor = TextMain, BackColor = Color.Transparent, Font = BodyFont };
-    private readonly Label errorStatus = new() { AutoSize = true, MaximumSize = new Size(390, 0), ForeColor = Color.FromArgb(255, 145, 125), Font = SmallFont, BackColor = Color.Transparent, Location = new Point(4, 266) };
+    private readonly Label errorStatus = new() { AutoSize = true, MaximumSize = new Size(390, 0), ForeColor = Color.FromArgb(255, 145, 125), Font = SmallFont, BackColor = Color.Transparent, Location = new Point(4, 344) };
     private readonly Button toggleButton = new() { Width = 164, Height = 36, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, Font = new Font(UiFont, 10F, FontStyle.Bold), Cursor = Cursors.Hand, UseVisualStyleBackColor = false };
 
     public FovView() : this(false) { }
@@ -53,7 +54,8 @@ public sealed class FovView : UserControl
 
         useWarp.Checked = settings.UseWarp;
         useVignette.Checked = settings.UseVignette;
-        Controls.AddRange([useWarp, useVignette]);
+        Controls.AddRange([useWarp, useVignette, useStabilizationDemo]);
+        useStabilizationDemo.AccessibleDescription = "화면 전체의 짧은 흔들림을 약하게 보정합니다. 빠른 회전에서는 보정이 줄어듭니다.";
         AddSliderRow("확대 강도", warpStrength, warpValue, 30);
         AddSliderRow("선명도", warpSharpness, sharpnessValue, 66);
         AddSliderRow("최대 시야 축소", maxRestriction, maxValue, 130);
@@ -61,11 +63,12 @@ public sealed class FovView : UserControl
         AddSliderRow("기본 비네트", baseRestriction, baseValue, 202);
         movementKeys.Location = new Point(4, 240);
         Controls.Add(movementKeys);
-        toggleButton.Location = new Point(4, 296);
+        toggleButton.Location = new Point(4, 300);
         Controls.AddRange([toggleButton, errorStatus]);
 
         useWarp.CheckedChanged += (_, _) => UpdateEffects();
         useVignette.CheckedChanged += (_, _) => UpdateEffects();
+        useStabilizationDemo.CheckedChanged += (_, _) => UpdateEffects();
         UpdateEffectControls();
         warpSharpness.ValueChanged += (_, _) => { settings.WarpSharpness = warpSharpness.Value; SettingsChanged(); };
         warpStrength.ValueChanged += (_, _) => { settings.WarpStrength = warpStrength.Value; SettingsChanged(); };
@@ -126,7 +129,7 @@ public sealed class FovView : UserControl
     private void RefreshState()
     {
         bool on = engine.IsEnabled;
-        toggleButton.Enabled = target != IntPtr.Zero && (useWarp.Checked || useVignette.Checked);
+        toggleButton.Enabled = target != IntPtr.Zero && (useWarp.Checked || useVignette.Checked || useStabilizationDemo.Checked);
         toggleButton.Text = on ? "FOV 보정 끄기" : "FOV 보정 켜기";
         toggleButton.BackColor = on ? Color.FromArgb(26, 82, 70) : Surface;
         toggleButton.FlatAppearance.MouseOverBackColor = on ? Color.FromArgb(40, 116, 96) : Color.FromArgb(35, 48, 67);
@@ -140,6 +143,7 @@ public sealed class FovView : UserControl
         engine.SetEnabled(false);
         settings.UseWarp = useWarp.Checked;
         settings.UseVignette = useVignette.Checked;
+        settings.UseStabilizationDemo = useStabilizationDemo.Checked;
         UpdateEffectControls();
         if (wasEnabled) engine.SetEnabled(true);
         SettingsChanged();

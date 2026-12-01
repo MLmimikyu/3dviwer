@@ -19,6 +19,20 @@ public sealed record AnalysisSample(
 
 public sealed record RiskSegment(double StartSeconds, double EndSeconds, double PeakRisk);
 
+public sealed record VideoStabilizationComparison(VideoAnalysis Before, VideoAnalysis After, bool UsedMouseCounts)
+{
+    public double BeforeShakeP95 { get; } = ShakeP95(Before);
+    public double AfterShakeP95 { get; } = ShakeP95(After);
+
+    private static double ShakeP95(VideoAnalysis analysis)
+    {
+        double[] sorted = analysis.Samples.Select(sample => sample.Shake).Order().ToArray();
+        double position = (sorted.Length - 1) * 0.95;
+        int lower = (int)position;
+        return sorted[lower] + (sorted[Math.Min(lower + 1, sorted.Length - 1)] - sorted[lower]) * (position - lower);
+    }
+}
+
 public sealed record VideoAnalysis(
     string FilePath,
     double DurationSeconds,

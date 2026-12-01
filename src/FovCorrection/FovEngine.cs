@@ -5,7 +5,7 @@ using SharpGen.Runtime;
 namespace FovCorrection;
 
 /// <summary>
-/// Drives both corrections and presents their overlays on the UI thread.
+/// Drives FOV corrections and presents their overlays on the UI thread.
 /// </summary>
 internal sealed class FovEngine : IDisposable
 {
@@ -71,7 +71,7 @@ internal sealed class FovEngine : IDisposable
         if (enabled == IsEnabled) return;
         if (enabled)
         {
-            if (!settings.UseWarp && !settings.UseVignette) return;
+            if (!settings.UseWarp && !settings.UseVignette && !settings.UseStabilizationDemo) return;
             vignetteError = null;
             warpError = null;
             if (target == IntPtr.Zero || !NativeMethods.IsWindow(target))
@@ -79,21 +79,22 @@ internal sealed class FovEngine : IDisposable
                 vignetteError = "대상 창을 찾을 수 없습니다.";
                 return;
             }
-            if (settings.UseWarp)
+            if (settings.UseWarp || settings.UseStabilizationDemo)
                 warpOverlay = new WarpOverlay(useComposition: true);
-            if (settings.UseVignette)
+            if (settings.UseVignette || settings.UseStabilizationDemo)
             {
                 try
                 {
                     sensor = new MotionSensor(useExternalMouseInput);
-                    overlay = new VignetteOverlay();
                 }
                 catch (InvalidOperationException exception)
                 {
-                    vignetteError = exception.Message;
+                    if (settings.UseVignette) vignetteError = exception.Message;
                     if (warpOverlay is null) return;
                 }
             }
+            if (settings.UseVignette && sensor is not null)
+                overlay = new VignetteOverlay();
             lastTick = clock.Elapsed.TotalSeconds;
             IsEnabled = true;
             timer.Start();
@@ -128,18 +129,20 @@ internal sealed class FovEngine : IDisposable
             SetEnabled(false);
             return;
         }
+        bool targetActive = IsTargetActive() && !NativeMethods.IsIconic(target);
+        if (targetActive) sensor?.Sample();
+        else ResetVignetteMotion();
         if (warpOverlay is not null)
             TickWarp(warpOverlay);
-        TickVignette();
+        TickVignette(targetActive);
     }
 
-    private void TickVignette()
+    private void TickVignette(bool targetActive)
     {
         if (sensor is null || overlay is null) return;
 
-        if (!IsTargetActive() || NativeMethods.IsIconic(target))
+        if (!targetActive)
         {
-            ResetVignetteMotion();
             overlay.Conceal();
             return;
         }
@@ -147,7 +150,6 @@ internal sealed class FovEngine : IDisposable
         double now = clock.Elapsed.TotalSeconds;
         double elapsed = Math.Clamp(now - lastTick, 0.001, 0.1);
         lastTick = now;
-        sensor.Sample();
 
         double motion = Math.Clamp(sensor.MouseSpeed / Math.Max(1, settings.FullEffectSpeed), 0, 1);
         if (settings.ReactToMovementKeys && MotionSensor.IsMovementKeyDown())
@@ -187,17 +189,18 @@ internal sealed class FovEngine : IDisposable
 
     private void TickWarp(WarpOverlay view)
     {
-        int strength = Math.Clamp(settings.WarpStrength, 0, 100);
-        int sharpness = Math.Clamp(settings.WarpSharpness, 0, 100);
+        int strength = settings.UseWarp ? Math.Clamp(settings.WarpStrength, 0, 100) : 0;
+        int sharpness = strength > 0 ? Math.Clamp(settings.WarpSharpness, 0, 100) : 0;
+        bool stabilize = settings.UseStabilizationDemo;
         var origin = new NativeMethods.NativePoint();
-        if (strength == 0 || !IsTargetActive() ||
+        if ((strength == 0 && !stabilize) || !IsTargetActive() ||
             NativeMethods.IsIconic(target) || !NativeMethods.GetClientRect(target, out var rect) ||
             !NativeMethods.ClientToScreen(target, ref origin) || rect.Right < 2 || rect.Bottom < 2)
         {
             view.Hide();
             gpuWarp?.Dispose();
             gpuWarp = null;
-            if (strength == 0) warpError = null;
+            if (strength == 0 && !stabilize) warpError = null;
             return;
         }
 
@@ -208,11 +211,20 @@ internal sealed class FovEngine : IDisposable
             {
                 if (gpuWarp is null)
                 {
-                    gpuWarp = new GpuWarp(target, view.Handle, bounds.Size, () => RequestGpuFrame(view));
+                    gpuWarp = new GpuWarp(target, view.Handle, bounds.Size, stabilize, () => RequestGpuFrame(view));
                     lastGpuFrame = clock.Elapsed;
                 }
-                if (gpuWarp.Render(target, bounds, strength, sharpness))
+                if (gpuWarp.Render(target, bounds, strength, sharpness, sensor?.MouseSpeed ?? 0))
                 {
+                    if (strength == 0 && gpuWarp.StabilizationFailed)
+                    {
+                        view.Hide();
+                        gpuWarp.Dispose();
+                        gpuWarp = null;
+                        gpuUnavailable = true;
+                        warpError = "실시간 안정화 데모를 시작할 수 없습니다.";
+                        return;
+                    }
                     view.ShowOver(bounds, target);
                     lastGpuFrame = clock.Elapsed;
                 }
@@ -222,7 +234,7 @@ internal sealed class FovEngine : IDisposable
                     if (clock.Elapsed - lastGpuFrame > TimeSpan.FromSeconds(2))
                         throw new InvalidOperationException("No frame arrived from Windows Graphics Capture.");
                 }
-                warpError = null;
+                warpError = gpuWarp.StabilizationFailed ? "실시간 안정화 데모를 시작할 수 없습니다." : null;
                 return;
             }
             catch (Exception exception) when (exception is ExternalException or SharpGenException or
@@ -235,6 +247,12 @@ internal sealed class FovEngine : IDisposable
                 view.Dispose();
                 warpOverlay = view = new WarpOverlay();
             }
+        }
+        if (strength == 0)
+        {
+            view.Hide();
+            warpError ??= "실시간 안정화 데모에는 GPU 창 캡처가 필요합니다.";
+            return;
         }
         TickCpuWarp(view, bounds, strength, sharpness);
     }
@@ -277,7 +295,9 @@ internal sealed class FovEngine : IDisposable
             else if (frame is not null)
             {
                 view.Present(frame, bounds, target);
-                warpError = "GPU 캡처를 사용할 수 없어 CPU 보정을 사용 중입니다.";
+                warpError = settings.UseStabilizationDemo
+                    ? "GPU 캡처를 사용할 수 없어 중앙 확대만 CPU로 보정합니다."
+                    : "GPU 캡처를 사용할 수 없어 CPU 보정을 사용 중입니다.";
             }
             else
             {

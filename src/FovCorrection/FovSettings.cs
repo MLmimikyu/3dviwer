@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FovCorrection;
 
@@ -23,6 +24,9 @@ internal sealed class FovSettings
     public bool UseWarp { get; set; }
 
     public bool UseVignette { get; set; } = true;
+
+    [JsonIgnore]
+    public bool UseStabilizationDemo { get; set; }
 
     public int WarpStrength { get; set; } = 35;
 

@@ -16,16 +16,29 @@ internal static class VideoAnalyzer
     {
         using var fov = FovClassifierPlugin.Start(cancellationToken);
         var analysis = await Task.Run(
-            () => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken, mouseSpeedUnit, fov),
+            () => Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken, mouseSpeedUnit, fov).Before,
             cancellationToken).ConfigureAwait(false);
         var (prediction, error) = await fov.CompleteAsync().ConfigureAwait(false);
         progress?.Report(100);
         return (prediction is null ? analysis : analysis with { Fov = prediction }, error);
     }
 
-    private static VideoAnalysis Analyze(string path, IReadOnlyList<double>? inputEvents,
+    internal static VideoStabilizationComparison CompareStabilization(string path, IReadOnlyList<double>? inputEvents,
         IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, IProgress<int>? progress,
-        CancellationToken cancellationToken, string mouseSpeedUnit, FovClassifierPlugin fov)
+        CancellationToken cancellationToken, string mouseSpeedUnit,
+        Action<Mat, TimeSpan, double, Mat?> stabilize)
+    {
+        var (before, after) = Analyze(path, inputEvents, mouseSpeeds, progress, cancellationToken,
+            mouseSpeedUnit, fov: null, stabilize);
+        if (before.Samples.Count == 0 || after is null)
+            throw new InvalidDataException("비교할 프레임이 부족합니다. 더 긴 영상을 선택해 주세요.");
+        return new VideoStabilizationComparison(before, after, mouseSpeedUnit == "counts/s" && mouseSpeeds is { Count: > 0 });
+    }
+
+    private static (VideoAnalysis Before, VideoAnalysis? After) Analyze(string path, IReadOnlyList<double>? inputEvents,
+        IReadOnlyList<(double Time, double Speed)>? mouseSpeeds, IProgress<int>? progress,
+        CancellationToken cancellationToken, string mouseSpeedUnit, FovClassifierPlugin? fov,
+        Action<Mat, TimeSpan, double, Mat?>? stabilize = null)
     {
         using var capture = new VideoCapture(path);
         if (!capture.IsOpened()) throw new InvalidOperationException("MP4 파일을 열 수 없습니다.");
@@ -37,22 +50,18 @@ internal static class VideoAnalyzer
         int frameStep = Math.Max(1, (int)Math.Round(fps / SamplesPerSecond));
         double sampleDelta = frameStep / fps;
 
-        var samples = new List<AnalysisSample>();
+        using var before = new RiskPass();
+        using var after = stabilize is null ? null : new RiskPass();
         var orderedSpeeds = mouseSpeeds?.OrderBy(sample => sample.Time).DistinctBy(sample => sample.Time).ToArray();
         int speedIndex = 0;
+        int filterSpeedIndex = 0;
+        int lastPercent = -1;
         using var frame = new Mat();
-        using var resized = new Mat();
-        using var firstGray = new Mat();
-        using var secondGray = new Mat();
+        using var corrected = stabilize is null ? null : new Mat();
         using var fovColor = new Mat();
         using var fovGray = new Mat();
-        Mat gray = firstGray;
-        Mat previousGray = secondGray;
-        double previousBrightness = 0;
-        double previousVx = 0;
-        double previousVy = 0;
         double previousTimestamp = -1;
-        double fovOrigin = -1;
+        double timestampOrigin = -1;
         double nextFovTime = 0;
         long index = 0;
 
@@ -64,41 +73,83 @@ internal static class VideoAnalyzer
             bool riskSample = frameIndex % frameStep == 0;
             bool fovSample = false;
             double timestamp = 0;
-            if (fov.CanAcceptFrames)
+            bool fovReady = fov?.CanAcceptFrames == true;
+            if (fovReady || stabilize is not null)
             {
                 timestamp = capture.PosMsec / 1000;
                 if (!double.IsFinite(timestamp) || timestamp <= previousTimestamp || timestamp < 0)
                     timestamp = Math.Max(frameIndex / fps, previousTimestamp + 1 / fps);
                 previousTimestamp = timestamp;
-                if (fovOrigin < 0) fovOrigin = timestamp;
-                fovSample = timestamp + 1e-6 >= nextFovTime;
+                if (timestampOrigin < 0) timestampOrigin = timestamp;
+                fovSample = fovReady && timestamp + 1e-6 >= nextFovTime;
                 if (fovSample)
-                    nextFovTime = fovOrigin + (Math.Floor((timestamp - fovOrigin + 1e-6) * FovSamplesPerSecond) + 1) / FovSamplesPerSecond;
+                    nextFovTime = timestampOrigin + (Math.Floor((timestamp - timestampOrigin + 1e-6) * FovSamplesPerSecond) + 1) / FovSamplesPerSecond;
             }
 
-            if (!riskSample && !fovSample) continue;
+            if (!riskSample && !fovSample && stabilize is null) continue;
             if (!capture.Retrieve(frame) || frame.Empty()) break;
 
+            if (stabilize is not null)
+            {
+                double elapsed = timestamp - timestampOrigin;
+                double filterMouseSpeed = mouseSpeedUnit == "counts/s"
+                    ? FindRecordedSpeed(orderedSpeeds, elapsed, ref filterSpeedIndex) ?? 0
+                    : 0;
+                stabilize(frame, TimeSpan.FromSeconds(elapsed), filterMouseSpeed, riskSample ? corrected : null);
+            }
+
+            Mat? riskGray = null;
             if (riskSample)
             {
-                double scale = Math.Min(1.0, 480.0 / frame.Width);
-                Cv2.Resize(frame, resized, new OpenCvSharp.Size(), scale, scale, InterpolationFlags.Area);
-                Cv2.CvtColor(resized, gray, ColorConversionCodes.BGR2GRAY);
+                double time = frameIndex / fps;
+                double? mouseSpeed = FindRecordedSpeed(orderedSpeeds, time, ref speedIndex);
+                riskGray = before.AddFrame(frame, time, sampleDelta, mouseSpeed);
+                if (after is not null) after.AddFrame(corrected!, time, sampleDelta, mouseSpeed);
             }
             if (fovSample)
-                SendFovFrame(fov, timestamp, frame, riskSample ? gray : null, fovColor, fovGray);
-            if (!riskSample) continue;
+                SendFovFrame(fov!, timestamp, frame, riskGray, fovColor, fovGray);
 
+            if (frameCount > 0)
+            {
+                int percent = (int)Math.Clamp(index * 100 / frameCount, 0, 99);
+                if (percent != lastPercent)
+                {
+                    lastPercent = percent;
+                    progress?.Report(percent);
+                }
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var original = before.Finish(path, duration, sampleDelta, inputEvents, mouseSpeedUnit);
+        var stabilized = after?.Finish(path, duration, sampleDelta, inputEvents, mouseSpeedUnit);
+        if (stabilize is not null) progress?.Report(100);
+        return (original, stabilized);
+    }
+
+    private sealed class RiskPass : IDisposable
+    {
+        private readonly List<AnalysisSample> samples = new();
+        private readonly Mat resized = new();
+        private readonly Mat difference = new();
+        private Mat gray = new();
+        private Mat previousGray = new();
+        private double previousBrightness;
+        private double previousVx;
+        private double previousVy;
+
+        public Mat AddFrame(Mat frame, double time, double sampleDelta, double? mouseSpeed)
+        {
+            double scale = Math.Min(1.0, 480.0 / frame.Width);
+            Cv2.Resize(frame, resized, new OpenCvSharp.Size(), scale, scale, InterpolationFlags.Area);
+            Cv2.CvtColor(resized, gray, ColorConversionCodes.BGR2GRAY);
             double brightness = MeasureBrightness(frame);
-            double time = frameIndex / fps;
-            Scalar bgr = Cv2.Mean(resized);
             if (!previousGray.Empty())
             {
-                using var difference = new Mat();
+                Scalar bgr = Cv2.Mean(resized);
                 Cv2.Absdiff(previousGray, gray, difference);
                 double visualDifference = Cv2.Mean(difference).Val0;
                 var motion = MeasureMotion(previousGray, gray);
-                double? mouseSpeed = FindRecordedSpeed(orderedSpeeds, time, ref speedIndex);
                 double diagonal = Math.Sqrt(gray.Width * gray.Width + gray.Height * gray.Height);
                 double movement = 100.0 * Math.Sqrt(motion.Vx * motion.Vx + motion.Vy * motion.Vy) / diagonal / sampleDelta;
                 double rotation = Math.Abs(motion.RotationDegrees) / sampleDelta;
@@ -124,17 +175,28 @@ internal static class VideoAnalyzer
 
             (gray, previousGray) = (previousGray, gray);
             previousBrightness = brightness;
-            if (frameCount > 0)
-                progress?.Report((int)Math.Clamp(index * 100 / frameCount, 0, 99));
+            return previousGray;
         }
 
-        ApplyScreenLagRisk(samples, sampleDelta);
-        ApplyInputLagRisk(samples, inputEvents);
-        ApplyTemporalExposureRisk(samples);
-        return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration))
+        public VideoAnalysis Finish(string path, double duration, double sampleDelta,
+            IReadOnlyList<double>? inputEvents, string mouseSpeedUnit)
         {
-            MouseSpeedUnit = mouseSpeedUnit
-        };
+            ApplyScreenLagRisk(samples, sampleDelta);
+            ApplyInputLagRisk(samples, inputEvents);
+            ApplyTemporalExposureRisk(samples);
+            return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration))
+            {
+                MouseSpeedUnit = mouseSpeedUnit
+            };
+        }
+
+        public void Dispose()
+        {
+            gray.Dispose();
+            previousGray.Dispose();
+            resized.Dispose();
+            difference.Dispose();
+        }
     }
 
     private static void SendFovFrame(FovClassifierPlugin fov, double timestamp, Mat frame,

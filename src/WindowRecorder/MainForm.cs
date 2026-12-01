@@ -167,6 +167,51 @@ public sealed class MainForm : UserControl
     public void RecordRelativeMouseMove(int deltaX, int deltaY) => inputMonitor?.RecordRelativeMouseMove(deltaX, deltaY);
     public void AnalyzeExistingVideo() => _ = AnalyzeVideoFromDialogAsync();
 
+    public async Task<VideoStabilizationComparison> CompareStabilizationAsync(string path,
+        Action<OpenCvSharp.Mat, TimeSpan, double, OpenCvSharp.Mat?> stabilize,
+        IProgress<int> progress, CancellationToken cancellationToken)
+    {
+        if (IsRecording || IsAnalyzing)
+            throw new InvalidOperationException("녹화나 분석이 끝난 뒤 비교해 주세요.");
+
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        analysisCancellation = cancellation;
+        analyzing = true;
+        analyzeButton.Enabled = startButton.Enabled = false;
+        statusLabel.Text = "안정화 전후 비교 중…";
+        try
+        {
+            var result = await Task.Run(() =>
+            {
+                var inputs = LoadAnalysisInputs(path);
+                return VideoAnalyzer.CompareStabilization(path, inputs.Events, inputs.MouseSpeeds,
+                    progress, cancellation.Token, inputs.MouseSpeedUnit, stabilize);
+            }, cancellation.Token);
+            if (!IsDisposed) statusLabel.Text = "안정화 전후 비교 완료";
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            if (!IsDisposed) statusLabel.Text = "안정화 전후 비교 취소";
+            throw;
+        }
+        catch
+        {
+            if (!IsDisposed) statusLabel.Text = "안정화 전후 비교 실패";
+            throw;
+        }
+        finally
+        {
+            analysisCancellation = null;
+            analyzing = false;
+            if (!IsDisposed)
+            {
+                analyzeButton.Enabled = true;
+                startButton.Enabled = recorder is null;
+            }
+        }
+    }
+
     private void StartRecording()
     {
         if (recorder is not null || stopping || analyzing) return;
