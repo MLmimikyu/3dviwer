@@ -112,7 +112,16 @@ public sealed partial class MainForm
                 choice = target;
                 targetPicker.Items.Add(choice);
             }
-            targetPicker.SelectedItem = choice;
+            fillingTargets = true;
+            try
+            {
+                targetPicker.SelectedItem = choice;
+            }
+            finally
+            {
+                fillingTargets = false;
+            }
+            OnTargetSelected();
         }
         BuiltInCorrection correction = service switch
         {
@@ -125,6 +134,7 @@ public sealed partial class MainForm
         UpdateFilterButton();
         UpdateMouseButton();
         UpdateCorrectionToggle();
+        RecordSettingsChange();
         if (quickFilterWheel != wheel) return;
         RefreshQuickFilterStates(wheel);
         if (enable && !correction.IsEnabled)

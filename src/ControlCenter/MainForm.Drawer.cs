@@ -69,9 +69,12 @@ public sealed partial class MainForm
         if (!drawerOpen)
         {
             OpenTab(targetPicker.SelectedItem is WindowChoice ? Math.Max(selectedTab, 0) : 3);
-            return;
         }
-        UpdateDrawerHeight();
+        else
+        {
+            UpdateDrawerHeight();
+        }
+        RecordSettingsChange();
     }
 
     private int GetDrawerHeight()
@@ -176,6 +179,13 @@ public sealed partial class MainForm
         dragging = true;
         dragStart = Cursor.Position;
         formStart = Location;
+    }
+
+    private void EndDrag()
+    {
+        if (!dragging) return;
+        dragging = false;
+        RecordSettingsChange();
     }
 
     private void ContinueDrag(object? sender, MouseEventArgs e)

@@ -28,7 +28,10 @@ internal sealed class FovSettings
     [JsonIgnore]
     public bool UseStabilizationDemo { get; set; }
 
-    public int WarpStrength { get; set; } = 35;
+    public int Zoom { get; set; } = FovView.NeutralZoom;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? WarpStrength { get; set; }
 
     public int WarpSharpness { get; set; } = 30;
 
@@ -40,8 +43,15 @@ internal sealed class FovSettings
     {
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<FovSettings>(File.ReadAllText(FilePath)) ?? new FovSettings();
+            if (File.Exists(FilePath) && JsonSerializer.Deserialize<FovSettings>(File.ReadAllText(FilePath)) is { } settings)
+            {
+                if (settings.WarpStrength is int legacyStrength)
+                {
+                    settings.Zoom = FovView.ZoomFromLegacyStrength(legacyStrength);
+                    settings.WarpStrength = null;
+                }
+                return settings;
+            }
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {

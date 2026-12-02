@@ -217,8 +217,8 @@ public sealed partial class MainForm
             autoFitStatus.Text = duplicateCount == 0
                 ? "분석 결과를 적용했습니다."
                 : $"중복 {duplicateCount}개를 제외하고 적용했습니다.";
-            autoFitStatus.Text += fit.FovWarpStrength is int strength
-                ? $" FOV 보정 강도 {strength}%."
+            autoFitStatus.Text += fit.FovZoom is int zoom
+                ? $" FOV 시야 크기 {zoom}."
                 : " 자동맞춤에 사용할 FOV 값이 없습니다.";
         }
         catch (Exception exception)
@@ -242,7 +242,7 @@ public sealed partial class MainForm
         MouseMaximumSpeed = mouseSpeedSlider.Value,
         MouseSensitivity = mouseSensitivitySlider.Value,
         MouseSmoothing = mouseSmoothing.Value,
-        FovWarpStrength = fov.WarpStrength
+        FovZoom = fov.Zoom
     };
 
     private void ApplyCorrectionSettings(CorrectionSettings settings)
@@ -258,8 +258,8 @@ public sealed partial class MainForm
             mouseSpeedSlider.Value = settings.MouseMaximumSpeed;
             mouseSensitivitySlider.Value = settings.MouseSensitivity;
             mouseSmoothing.Value = settings.MouseSmoothing;
-            if (settings.FovWarpStrength is int strength)
-                fov.WarpStrength = strength;
+            if (settings.FovZoom is int zoom)
+                fov.Zoom = zoom;
         }
         finally
         {
@@ -267,6 +267,7 @@ public sealed partial class MainForm
         }
         ApplyColorSettings();
         ApplyMouseSettings();
+        RecordSettingsChange();
     }
 
     private void ApplyMouseSettings()

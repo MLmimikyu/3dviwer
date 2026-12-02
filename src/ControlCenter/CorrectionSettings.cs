@@ -32,6 +32,9 @@ internal sealed record CorrectionSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? FovWarpStrength { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FovZoom { get; init; }
+
     internal static CorrectionSettings Load(string path) => Parse(File.ReadAllBytes(path));
 
     internal void Save(string path)
@@ -71,8 +74,12 @@ internal sealed record CorrectionSettings
             ColorModeIndex < 0 || ColorModeIndex >= ColorFilterModes.Names.Count ||
             MouseMaximumSpeed is < MinMouseSpeed or > MaxMouseSpeed ||
             MouseSensitivity is < MinMouseSensitivity or > MaxMouseSensitivity ||
-            MouseSmoothing is < 0 or > 100 || FovWarpStrength is < 0 or > 100)
+            MouseSmoothing is < 0 or > 100 || FovWarpStrength is < 0 or > 100 || FovZoom is < 0 or > 100)
             throw new InvalidDataException("범위를 벗어난 보정 설정이 있습니다.");
-        return this;
+        return this with
+        {
+            FovZoom = FovZoom ?? (FovWarpStrength is int strength ? FovCorrection.FovView.ZoomFromLegacyStrength(strength) : null),
+            FovWarpStrength = null
+        };
     }
 }

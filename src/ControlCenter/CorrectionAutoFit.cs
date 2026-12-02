@@ -10,7 +10,7 @@ internal sealed record CorrectionAutoFit(
     int? ColorModeIndex,
     int? MouseSensitivity,
     int? MouseMaximumSpeed,
-    int? FovWarpStrength)
+    int? FovZoom)
 {
     private const double LumaScale = 255;
     private const double ReferenceMouseSpeed = 1000;
@@ -20,7 +20,7 @@ internal sealed record CorrectionAutoFit(
 
     internal bool HasVideo => BrightnessStrength.HasValue || ColorModeIndex.HasValue;
     internal bool HasMouse => MouseSensitivity.HasValue;
-    internal bool HasSettings => HasVideo || HasMouse || FovWarpStrength.HasValue;
+    internal bool HasSettings => HasVideo || HasMouse || FovZoom.HasValue;
 
     internal CorrectionSettings ApplyTo(CorrectionSettings current) => current with
     {
@@ -29,7 +29,7 @@ internal sealed record CorrectionAutoFit(
         ColorModeIndex = ColorModeIndex ?? current.ColorModeIndex,
         MouseSensitivity = MouseSensitivity ?? current.MouseSensitivity,
         MouseMaximumSpeed = MouseMaximumSpeed ?? current.MouseMaximumSpeed,
-        FovWarpStrength = FovWarpStrength ?? current.FovWarpStrength
+        FovZoom = FovZoom ?? current.FovZoom
     };
 
     internal static CorrectionAutoFit Calculate(IReadOnlyCollection<VideoAnalysis> reports)
@@ -131,7 +131,8 @@ internal sealed record CorrectionAutoFit(
         {
             double degrees = fovSum / fovWeight;
             double amount = Unit((degrees - 80) / 40);
-            fieldOfView = RoundWithin(65 * amount * (0.65 + 0.35 * fovWeight / fovReports), 0, 65);
+            fieldOfView = FovCorrection.FovView.ZoomFromLegacyStrength(
+                RoundWithin(65 * amount * (0.65 + 0.35 * fovWeight / fovReports), 0, 65));
         }
 
         return new CorrectionAutoFit(brightnessStrength, darkThreshold, colorMode, sensitivity, mouseMaximum, fieldOfView);

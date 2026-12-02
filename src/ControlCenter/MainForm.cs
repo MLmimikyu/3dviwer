@@ -22,7 +22,7 @@ public sealed partial class MainForm : Form
     private readonly Button correctionToggle = new() { Text = "전체 켜기", Width = 146, Height = 32, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Enabled = false, UseVisualStyleBackColor = false, AccessibleName = "모든 보정 켜기", TextAlign = ContentAlignment.MiddleCenter, Margin = Padding.Empty, Padding = Padding.Empty };
     private readonly Button[] tabs = new Button[4];
     private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = TransparentSurface, Visible = false, Margin = Padding.Empty };
-    private readonly Form drawerPopup = new() { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, BackColor = TransparentSurface, TransparencyKey = TransparentSurface, TopMost = true };
+    private readonly SettingsDrawer drawerPopup = new() { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, BackColor = TransparentSurface, TransparencyKey = TransparentSurface, TopMost = true };
     private readonly Panel[] pages = new Panel[4];
     private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
     private readonly List<AccordionSection> integratedSections = new();
@@ -129,6 +129,7 @@ public sealed partial class MainForm : Form
         mouseCorrection = new(() => mouse.IsActive, mouse.SetCorrectionActive);
         fovCorrection = new(() => fov.IsEnabled, fov.SetEnabled);
         BindEvents();
+        BindSettingsHistory();
         InitializeDeveloperTools();
     }
 
@@ -136,7 +137,12 @@ public sealed partial class MainForm : Form
     {
         refreshButton.Click += (_, _) => RefreshTargets();
         correctionToggle.Click += (_, _) => ToggleAllCorrections();
-        targetPicker.SelectedIndexChanged += (_, _) => OnTargetSelected();
+        targetPicker.SelectedIndexChanged += (_, _) =>
+        {
+            if (fillingTargets) return;
+            OnTargetSelected();
+            RecordSettingsChange();
+        };
         colorModeButton.Click += (_, _) => colorModeMenu.Show(colorModeButton, new Point(0, colorModeButton.Height));
         brightnessStrength.ValueChanged += (_, _) => ApplyColorSettings();
         darkThreshold.ValueChanged += (_, _) => ApplyColorSettings();
@@ -145,6 +151,7 @@ public sealed partial class MainForm : Form
         {
             colorCorrection.SetEnabled(!colorCorrection.IsEnabled);
             UpdateFilterButton();
+            RecordSettingsChange();
         };
         mouseSpeedSlider.ValueChanged += (_, _) =>
         {
@@ -162,6 +169,7 @@ public sealed partial class MainForm : Form
         {
             mouseCorrection.SetEnabled(!mouseCorrection.IsEnabled);
             UpdateMouseButton();
+            RecordSettingsChange();
         };
         UpdateFilterButton();
         UpdateMouseButton();
@@ -191,6 +199,7 @@ public sealed partial class MainForm : Form
             RefreshTargets();
             ApplyColorSettings();
             ApplyMouseSettings();
+            currentSettings = CaptureSettingsSnapshot();
         };
         Activated += (_, _) =>
         {
@@ -255,6 +264,7 @@ public sealed partial class MainForm : Form
                     colorModeIndex = selectedIndex;
                     colorModeButton.Text = colorModes[selectedIndex];
                     ApplyColorSettings();
+                    RecordSettingsChange();
                 };
                 colorModeMenu.Items.Add(item);
             }
@@ -291,6 +301,7 @@ public sealed partial class MainForm : Form
             fillingTargets = false;
         }
         OnTargetSelected();
+        RecordSettingsChange();
     }
 
     private void OnTargetSelected()
@@ -322,6 +333,7 @@ public sealed partial class MainForm : Form
     private void ToggleAllCorrections()
     {
         SetAllCorrections(!Corrections.Any(correction => correction.IsEnabled));
+        RecordSettingsChange();
     }
 
     private void SetAllCorrections(bool enabled)

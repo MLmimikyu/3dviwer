@@ -189,8 +189,8 @@ internal sealed class FovEngine : IDisposable
 
     private void TickWarp(WarpOverlay view)
     {
-        int strength = settings.UseWarp ? Math.Clamp(settings.WarpStrength, 0, 100) : 0;
-        int sharpness = strength > 0 ? Math.Clamp(settings.WarpSharpness, 0, 100) : 0;
+        int strength = settings.UseWarp ? Math.Clamp(settings.Zoom, 0, 100) - FovView.NeutralZoom : 0;
+        int sharpness = strength != 0 ? Math.Clamp(settings.WarpSharpness, 0, 100) : 0;
         bool stabilize = settings.UseStabilizationDemo;
         var origin = new NativeMethods.NativePoint();
         if ((strength == 0 && !stabilize) || !IsTargetActive() ||
@@ -296,7 +296,7 @@ internal sealed class FovEngine : IDisposable
             {
                 view.Present(frame, bounds, target);
                 warpError = settings.UseStabilizationDemo
-                    ? "GPU 캡처를 사용할 수 없어 중앙 확대만 CPU로 보정합니다."
+                    ? "GPU 캡처를 사용할 수 없어 시야 크기만 CPU로 보정합니다."
                     : "GPU 캡처를 사용할 수 없어 CPU 보정을 사용 중입니다.";
             }
             else
