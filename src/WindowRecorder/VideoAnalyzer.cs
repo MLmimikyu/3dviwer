@@ -143,7 +143,7 @@ internal static class VideoAnalyzer
             double scale = Math.Min(1.0, 480.0 / frame.Width);
             Cv2.Resize(frame, resized, new OpenCvSharp.Size(), scale, scale, InterpolationFlags.Area);
             Cv2.CvtColor(resized, gray, ColorConversionCodes.BGR2GRAY);
-            double brightness = MeasureBrightness(frame);
+            var (brightness, colorStimulation) = MeasureAppearance(frame);
             if (!previousGray.Empty())
             {
                 Scalar bgr = Cv2.Mean(resized);
@@ -157,10 +157,10 @@ internal static class VideoAnalyzer
                 double shake = 100.0 * acceleration / diagonal / (sampleDelta * sampleDelta);
                 double brightnessChange = Math.Abs(brightness - previousBrightness) / sampleDelta;
 
-                double movementScore = Clamp01(movement / 25.0);
-                double rotationScore = Clamp01(rotation / 55.0);
-                double shakeScore = Clamp01(shake / 80.0);
-                double brightnessScore = Clamp01(brightnessChange / 55.0);
+                double movementScore = RiskScale.FromRatio(movement / 25.0);
+                double rotationScore = RiskScale.FromRatio(rotation / 55.0);
+                double shakeScore = RiskScale.FromRatio(shake / 80.0);
+                double brightnessScore = RiskScale.FromRatio(brightnessChange / 55.0);
                 double risk = 100.0 * Clamp01(
                     movementScore * 0.36 +
                     rotationScore * 0.32 +
@@ -168,7 +168,7 @@ internal static class VideoAnalyzer
                     brightnessScore * 0.10);
 
                 samples.Add(new AnalysisSample(time, risk, movement, rotation, shake, brightnessChange, visualDifference,
-                    brightness, bgr.Val0, bgr.Val1, bgr.Val2, mouseSpeed));
+                    brightness, bgr.Val0, bgr.Val1, bgr.Val2, mouseSpeed, ColorStimulation: colorStimulation));
                 previousVx = motion.Vx;
                 previousVy = motion.Vy;
             }
@@ -184,6 +184,14 @@ internal static class VideoAnalyzer
             ApplyScreenLagRisk(samples, sampleDelta);
             ApplyInputLagRisk(samples, inputEvents);
             ApplyTemporalExposureRisk(samples);
+            for (int i = 0; i < samples.Count; i++)
+            {
+                var sample = samples[i];
+                samples[i] = sample with
+                {
+                    Risk = ColorStimulationMetrics.CombineRisk(sample.Risk, sample.ColorStimulation.GetValueOrDefault())
+                };
+            }
             return new VideoAnalysis(path, duration, samples, FindRiskSegments(samples, duration))
             {
                 MouseSpeedUnit = mouseSpeedUnit
@@ -231,7 +239,7 @@ internal static class VideoAnalyzer
         return Math.Abs(speeds[index].Time - time) <= 2 * InputEventMonitor.MouseSampleSeconds ? speeds[index].Speed : null;
     }
 
-    private static double MeasureBrightness(Mat bgrFrame)
+    private static (double Brightness, double ColorStimulation) MeasureAppearance(Mat bgrFrame)
     {
         int sampleHeight = Math.Clamp(96 * bgrFrame.Height / bgrFrame.Width, 54, 96);
         using var sample = new Mat();
@@ -241,13 +249,16 @@ internal static class VideoAnalyzer
         int marginX = width / 20;
         int marginY = height / 20;
         var luminances = new List<double>((width - marginX * 2) * (height - marginY * 2));
+        double stimulation = 0;
         for (int y = marginY; y < height - marginY; y++)
         for (int x = marginX; x < width - marginX; x++)
         {
             Vec3b pixel = sample.At<Vec3b>(y, x);
-            luminances.Add(BrightnessMetrics.Luminance(pixel.Item2, pixel.Item1, pixel.Item0));
+            double luma = BrightnessMetrics.Luminance(pixel.Item2, pixel.Item1, pixel.Item0);
+            luminances.Add(luma);
+            stimulation += ColorStimulationMetrics.PixelScore(pixel.Item2, pixel.Item1, pixel.Item0, luma);
         }
-        return BrightnessMetrics.TrimmedMean(luminances);
+        return (BrightnessMetrics.TrimmedMean(luminances), 100 * stimulation / luminances.Count);
     }
 
     private static (double Vx, double Vy, double RotationDegrees) MeasureMotion(Mat previous, Mat current)
@@ -328,16 +339,20 @@ internal static class VideoAnalyzer
             double lagMs = Math.Max(0, (samples[responseIndex].TimeSeconds - inputTime) * 1000);
             if (lagMs > 800) continue;
             AnalysisSample sample = samples[responseIndex];
-            double lagScore = Clamp01((lagMs - 50) / 200.0);
-            double adjustedRisk = Math.Clamp(sample.Risk + lagScore * 30, 0, 100);
-            double? currentLag = sample.InputLagMilliseconds;
+            double currentLag = sample.InputLagMilliseconds.GetValueOrDefault();
+            if (lagMs <= currentLag && sample.InputLagMilliseconds.HasValue) continue;
+            // Several inputs can resolve to one analysis sample. Charge only the strongest response.
+            double addedRisk = 30 * (InputLagScore(lagMs) - InputLagScore(currentLag));
             samples[responseIndex] = sample with
             {
-                Risk = adjustedRisk,
-                InputLagMilliseconds = currentLag.HasValue ? Math.Max(currentLag.Value, lagMs) : lagMs
+                Risk = Math.Min(100, sample.Risk + addedRisk),
+                InputLagMilliseconds = lagMs
             };
         }
     }
+
+    private static double InputLagScore(double milliseconds) =>
+        RiskScale.FromRatio((milliseconds - 50) / 200.0);
 
     private static void ApplyScreenLagRisk(List<AnalysisSample> samples, double sampleDelta)
     {
@@ -359,7 +374,7 @@ internal static class VideoAnalyzer
 
             // 정적인 메뉴/장면은 제외하고, 움직임 중 프레임이 멈춘 경우만 화면 랙으로 판정한다.
             if (lagMs < 180 || (!movingBefore && !movingAfter)) continue;
-            double lagScore = Clamp01((lagMs - 150) / 500.0);
+            double lagScore = RiskScale.FromRatio((lagMs - 150) / 500.0);
             for (int i = start; i <= end; i++)
             {
                 AnalysisSample sample = samples[i];
@@ -412,7 +427,7 @@ internal static class VideoAnalyzer
             int count = i - start + 1;
             double activeRatio = activeCount / (double)count;
             double average = riskSum / count;
-            double repetitionScore = Math.Clamp((peakCount - 1) * 18 + activeRatio * 55, 0, 100);
+            double repetitionScore = 100 * RiskScale.FromRatio((peakCount - 1) * 0.18 + activeRatio * 0.55);
             if (peakCount < 2 && activeRatio < 0.45) repetitionScore = 0;
 
             double accumulated = Math.Max(

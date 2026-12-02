@@ -96,10 +96,7 @@ public sealed partial class MainForm
         };
         clearReports.Click += (_, _) =>
         {
-            autoFitTargetRevision++;
-            autoFitAnalyses.Clear();
-            autoFitSummary.Text = string.Empty;
-            autoFitStatus.Text = "누적 분석 목록을 초기화했습니다.";
+            ClearAutoFitReports();
         };
         fitCard.Controls.AddRange([addReports, clearReports]);
         fitCard.Controls.AddRange([CardTitle("영상 분석 기반 자동맞춤"), autoFitReportPicker, loadAnalysis, autoFitSummary, autoFitStatus]);
@@ -132,15 +129,8 @@ public sealed partial class MainForm
         if (!autoFitReportPicker.Enabled) return;
         try
         {
-            Directory.CreateDirectory(VideoAnalysisFile.DefaultDirectory);
             string? previous = (autoFitReportPicker.SelectedItem as AnalysisReport)?.Path;
-            var reports = new DirectoryInfo(VideoAnalysisFile.DefaultDirectory).EnumerateFiles("*.json")
-                .Concat(new DirectoryInfo(VideoAnalysisFile.StorageDirectory).EnumerateFiles("*.json"))
-                .OrderByDescending(file => file.LastWriteTimeUtc)
-                .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(file => new AnalysisReport(file.FullName, file.DirectoryName == VideoAnalysisFile.DefaultDirectory
-                    ? file.Name : $"{file.Name} · 이전 폴더"))
-                .ToArray();
+            var reports = GetSavedAnalysisReports();
 
             if (autoFitReportPicker.Items.Cast<AnalysisReport>().SequenceEqual(reports))
             {
@@ -166,11 +156,36 @@ public sealed partial class MainForm
         }
     }
 
+    private static AnalysisReport[] GetSavedAnalysisReports()
+    {
+        Directory.CreateDirectory(VideoAnalysisFile.DefaultDirectory);
+        return new DirectoryInfo(VideoAnalysisFile.DefaultDirectory).EnumerateFiles("*.json")
+            .Concat(new DirectoryInfo(VideoAnalysisFile.StorageDirectory).EnumerateFiles("*.json"))
+            .OrderByDescending(file => file.LastWriteTimeUtc)
+            .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(file => new AnalysisReport(file.FullName, file.DirectoryName == VideoAnalysisFile.DefaultDirectory
+                ? file.Name : $"{file.Name} · 이전 폴더"))
+            .ToArray();
+    }
+
+    private void ClearAutoFitReports()
+    {
+        autoFitTargetRevision++;
+        autoFitAnalyses = new(StringComparer.OrdinalIgnoreCase);
+        autoFitSummary.Text = string.Empty;
+        autoFitStatus.Text = "누적 분석 목록을 초기화했습니다.";
+        RecordSettingsChange();
+    }
+
     private Task FitFromAnalysisAsync(AnalysisReport report) => FitFromAnalysesAsync([report.Path]);
 
-    private async Task FitFromAnalysesAsync(IEnumerable<string> paths)
+    private async Task FitFromAnalysesAsync(IEnumerable<string> paths, bool showErrors = true)
     {
-        if (fittingAnalyses) return;
+        if (fittingAnalyses)
+        {
+            if (showErrors) return;
+            throw new InvalidOperationException("Auto-fit is already running.");
+        }
         fittingAnalyses = true;
         int targetRevision = autoFitTargetRevision;
         try
@@ -179,7 +194,11 @@ public sealed partial class MainForm
             string[] selectedPaths = paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var loaded = await Task.Run(() => selectedPaths.ToDictionary(
                 path => path, AutoFitAnalysis.Load, StringComparer.OrdinalIgnoreCase));
-            if (IsDisposed || targetRevision != autoFitTargetRevision) return;
+            if (IsDisposed || targetRevision != autoFitTargetRevision)
+            {
+                if (showErrors) return;
+                throw new OperationCanceledException("The active auto-fit target changed.");
+            }
 
             var combined = new Dictionary<string, AutoFitAnalysis>(autoFitAnalyses, StringComparer.OrdinalIgnoreCase);
             foreach (var entry in loaded) combined[entry.Key] = entry.Value;
@@ -195,36 +214,41 @@ public sealed partial class MainForm
                 }))
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
             var analyses = unique.Values.Select(entry => entry.Analysis).ToArray();
-            int duplicateCount = combined.Count - unique.Count;
+            var alreadyApplied = autoFitAnalyses.Values.Select(entry => entry.ContentHash).ToHashSet();
+            var added = unique.Values.Where(entry => !alreadyApplied.Contains(entry.ContentHash))
+                .Select(entry => entry.Analysis).Where(analysis => analysis.Samples.Count > 0).ToArray();
+            if (added.Length == 0)
+            {
+                autoFitStatus.Text = "새로 누적할 분석 샘플이 없습니다.";
+                return;
+            }
             var fit = await Task.Run(() => CorrectionAutoFit.Calculate(analyses));
-            if (IsDisposed || targetRevision != autoFitTargetRevision) return;
+            if (IsDisposed || targetRevision != autoFitTargetRevision)
+            {
+                if (showErrors) return;
+                throw new OperationCanceledException("The active auto-fit target changed.");
+            }
             if (!fit.HasSettings)
             {
                 autoFitStatus.Text = "이 파일에 자동맞춤에 사용할 샘플이 없습니다.";
                 return;
             }
-            CorrectionSettings applied = fit.ApplyTo(CaptureCorrectionSettings());
-            ApplyCorrectionSettings(applied);
+            CorrectionSettings applied = fit.Accumulate(CaptureCorrectionSettings(), added);
             autoFitAnalyses = unique;
-            string videoSettings = fit.HasVideo
-                ? $"밝기  임곗값 {applied.DarkThreshold} · 필터 감도 {applied.BrightnessStrength}%\n" +
-                    $"색상  {CalmFilter.ColorFilterModes.Names[applied.ColorModeIndex]}"
-                : "밝기·색상  샘플 없음";
-            string mouseSettings = fit.HasMouse
-                ? $"마우스  절대 감도 {applied.MouseSensitivity}% · 최대 {applied.MouseMaximumSpeed:N0} counts/s"
-                : "마우스  샘플 없음";
-            autoFitSummary.Text = $"최근 자동맞춤\n누적 {autoFitAnalyses.Count}개\n{videoSettings}\n{mouseSettings}";
-            autoFitStatus.Text = duplicateCount == 0
-                ? "분석 결과를 적용했습니다."
-                : $"중복 {duplicateCount}개를 제외하고 적용했습니다.";
-            autoFitStatus.Text += fit.FovZoom is int zoom
-                ? $" FOV 시야 크기 {zoom}."
-                : " 자동맞춤에 사용할 FOV 값이 없습니다.";
+            ApplyCorrectionSettings(applied);
+            UpdateAutoFitSummary(applied);
+            double meanRisk = added.Average(report => report.AverageRisk);
+            autoFitStatus.Text = $"새 결과 {added.Length}개 · 평균 위험도 {meanRisk:0.#}/100 (기준 50)";
         }
         catch (Exception exception)
         {
-            if (IsDisposed || targetRevision != autoFitTargetRevision) return;
+            if (IsDisposed || targetRevision != autoFitTargetRevision)
+            {
+                if (showErrors) return;
+                throw;
+            }
             autoFitStatus.Text = "분석 결과를 적용하지 못했습니다.";
+            if (!showErrors) throw;
             ShowSettingsError("자동맞춤", exception);
         }
         finally
@@ -233,11 +257,21 @@ public sealed partial class MainForm
         }
     }
 
+    private void UpdateAutoFitSummary(CorrectionSettings settings)
+    {
+        autoFitSummary.Text = autoFitAnalyses.Count == 0 ? string.Empty :
+            $"누적 분석 {autoFitAnalyses.Count}개\n" +
+            $"밝기 강도 {settings.BrightnessStrength}% · 색상 자극 완화 {settings.ColorStrength}%\n" +
+            $"마우스 감도 {settings.MouseSensitivity}% · 상한 {settings.MouseMaximumSpeed:N0}\n" +
+            $"FOV 시야 크기 {settings.FovZoom}";
+    }
+
     private CorrectionSettings CaptureCorrectionSettings() => new()
     {
         BrightnessStrength = brightnessStrength.Value,
         DarkThreshold = (int)darkThreshold.Value,
         ColorModeIndex = colorModeIndex,
+        ColorStrength = colorStrength.Value,
         ShowReferencePoint = referencePoint.Checked,
         MouseMaximumSpeed = mouseSpeedSlider.Value,
         MouseSensitivity = mouseSensitivitySlider.Value,
@@ -253,6 +287,7 @@ public sealed partial class MainForm
             brightnessStrength.Value = settings.BrightnessStrength;
             darkThreshold.Value = settings.DarkThreshold;
             colorModeIndex = settings.ColorModeIndex;
+            colorStrength.Value = settings.ColorStrength;
             colorModeButton.Text = CalmFilter.ColorFilterModes.Names[colorModeIndex];
             referencePoint.Checked = settings.ShowReferencePoint;
             mouseSpeedSlider.Value = settings.MouseMaximumSpeed;
@@ -282,7 +317,7 @@ public sealed partial class MainForm
         if (target == autoFitTargetWindow) return;
         autoFitTargetWindow = target;
         autoFitTargetRevision++;
-        autoFitAnalyses.Clear();
+        autoFitAnalyses = new(StringComparer.OrdinalIgnoreCase);
         autoFitSummary.Text = string.Empty;
         autoFitStatus.Text = string.Empty;
     }

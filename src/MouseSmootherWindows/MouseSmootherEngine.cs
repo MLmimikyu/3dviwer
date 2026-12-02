@@ -10,20 +10,18 @@ internal sealed class MouseSmootherEngine : IDisposable
     private const double OutputIntervalSeconds = 1.0 / OutputFrequency;
     private const double MaxCatchUpSeconds = 1.0 / 60.0;
     private const double MaxBudgetSeconds = 1.0 / 120.0;
-    private const double GainResetSeconds = 0.15;
     private const double RightDiagnosticSpeed = 500;
 
     private readonly object sync = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly CancellationTokenSource cancellation = new();
-    private readonly AutoResetEvent diagnosticWake = new(false);
     private readonly Thread outputThread;
     private readonly RawMouseInputListener rawInputListener;
-    private double diagnosticPending;
+    private double pendingX;
+    private double pendingY;
     private double speedBudget;
     private double lastBudgetTime;
     private double lastPhysicalInputTime;
-    private double? previousGain;
     private double outputSpeed;
     private double rightDiagnosticRemaining;
     private double maxSpeed = 5000;
@@ -44,14 +42,7 @@ internal sealed class MouseSmootherEngine : IDisposable
     public int Sensitivity
     {
         get { lock (sync) return sensitivity; }
-        set
-        {
-            lock (sync)
-            {
-                sensitivity = Math.Clamp(value, 10, 300);
-                previousGain = null;
-            }
-        }
+        set { lock (sync) sensitivity = Math.Clamp(value, 10, 300); }
     }
 
     public double MaxSpeed
@@ -64,7 +55,6 @@ internal sealed class MouseSmootherEngine : IDisposable
                 maxSpeed = Math.Clamp(value, 50, 20000);
                 speedBudget = 0;
                 outputSpeed = Math.Min(outputSpeed, maxSpeed);
-                previousGain = null;
                 lastBudgetTime = clock.Elapsed.TotalSeconds;
             }
         }
@@ -121,14 +111,21 @@ internal sealed class MouseSmootherEngine : IDisposable
 
     public void Stop()
     {
+        int releaseX;
+        int releaseY;
+        IntPtr destination;
         lock (sync)
         {
             active = false;
+            destination = targetWindow;
+            releaseX = (int)Math.Round(pendingX, MidpointRounding.AwayFromZero);
+            releaseY = (int)Math.Round(pendingY, MidpointRounding.AwayFromZero);
             ClearPending();
             rightDiagnosticRemaining = 0;
             lastBudgetTime = clock.Elapsed.TotalSeconds;
             lastPhysicalInputTime = lastBudgetTime;
         }
+        if (releaseX != 0 || releaseY != 0) EmitMovement(releaseX, releaseY, destination);
     }
 
     public void StartRightwardDiagnostic()
@@ -138,25 +135,25 @@ internal sealed class MouseSmootherEngine : IDisposable
             if (!active || targetWindow == IntPtr.Zero || !NativeMethods.IsWindow(targetWindow))
                 throw new InvalidOperationException("창을 선택하고 보정을 시작한 뒤 테스트하세요.");
             rightDiagnosticRemaining = 1.0;
-            diagnosticWake.Set();
         }
     }
 
     private void OnRelativeMouseMove(int dx, int dy)
     {
-        int correctionX;
-        int correctionY;
-        IntPtr destination;
+        int cancelX = 0;
+        int cancelY = 0;
+        IntPtr destination = IntPtr.Zero;
+        bool directLowLatencyPath = false;
 
         lock (sync)
         {
             double now = clock.Elapsed.TotalSeconds;
-            double inputGap = now - lastPhysicalInputTime;
+            double inputElapsed = Math.Clamp(now - lastPhysicalInputTime, 0.0005, MaxCatchUpSeconds);
             lastPhysicalInputTime = now;
             if (!active || !IsTargetForeground())
             {
                 speedBudget = 0;
-                previousGain = null;
+                outputSpeed = 0;
                 lastBudgetTime = now;
                 return;
             }
@@ -166,34 +163,62 @@ internal sealed class MouseSmootherEngine : IDisposable
             double inputDistance = Math.Sqrt((double)dx * dx + (double)dy * dy);
             if (inputDistance <= 0) return;
 
-            double inputElapsed = Math.Clamp(inputGap, 0.0005, MaxCatchUpSeconds);
-            double allowedDistance = Math.Max(speedBudget, maxSpeed * inputElapsed);
-            double gain = Math.Min(sensitivity / 100.0, allowedDistance / inputDistance);
-            // Apply the cap immediately. Smooth the return to normal gain as
-            // the mouse slows, without cancelling and replaying the movement.
-            if (smoothing > 0 && inputGap < GainResetSeconds && previousGain is double prior && gain > prior)
+            // At 0% smoothing, apply sensitivity and the speed cap immediately
+            // on the physical input path. Cancelling every packet and replaying
+            // it at 240 Hz quantizes camera motion and feels like input stutter.
+            double queuedDistance = Math.Sqrt(pendingX * pendingX + pendingY * pendingY);
+            if (smoothing == 0 && queuedDistance < 0.5)
             {
-                double smoothingSeconds = 0.02 + smoothing / 100.0 * 0.18;
-                gain = prior + (gain - prior) * (1 - Math.Exp(-inputElapsed / smoothingSeconds));
+                double scale = sensitivity / 100.0;
+                // Reuse unused allowance from earlier packets. Limiting every
+                // packet to maxSpeed * packetInterval discards short bursts when
+                // a high-polling mouse delivers several packets close together,
+                // which makes the whole camera motion feel artificially slow.
+                double allowedDistance = Math.Max(speedBudget, maxSpeed * inputElapsed);
+                double desiredDistance = Math.Min(inputDistance * scale, allowedDistance);
+                double desiredRatio = desiredDistance / inputDistance;
+                cancelX = (int)Math.Round(dx * (desiredRatio - 1), MidpointRounding.AwayFromZero);
+                cancelY = (int)Math.Round(dy * (desiredRatio - 1), MidpointRounding.AwayFromZero);
+                speedBudget = Math.Max(0, speedBudget - desiredDistance);
+                outputSpeed = 0;
+                directLowLatencyPath = true;
             }
-            previousGain = gain;
-
-            int correctedX = (int)Math.Round(dx * gain, MidpointRounding.AwayFromZero);
-            int correctedY = (int)Math.Round(dy * gain, MidpointRounding.AwayFromZero);
-            double correctedDistance = Math.Sqrt((double)correctedX * correctedX + (double)correctedY * correctedY);
-            if (correctedDistance > allowedDistance)
+            else
             {
-                correctedX = (int)(dx * gain);
-                correctedY = (int)(dy * gain);
-                correctedDistance = Math.Sqrt((double)correctedX * correctedX + (double)correctedY * correctedY);
+                // The game already received the physical input. Cancel it and
+                // queue one corrected copy for smoothed or scaled playback.
+                cancelX = -dx;
+                cancelY = -dy;
             }
-            correctionX = correctedX - dx;
-            correctionY = correctedY - dy;
-            speedBudget = Math.Max(0, speedBudget - correctedDistance);
         }
 
-        if ((correctionX != 0 || correctionY != 0) && !EmitMovement(correctionX, correctionY, destination))
+        if (directLowLatencyPath)
+        {
+            if ((cancelX != 0 || cancelY != 0) && !EmitMovement(cancelX, cancelY, destination))
+                outputFailed = true;
+            return;
+        }
+
+        if (!EmitMovement(cancelX, cancelY, destination))
+        {
+            // If compensation was rejected (for example by UIPI), replaying the
+            // queued amount would double the original movement.
             outputFailed = true;
+            return;
+        }
+
+        bool releaseImmediately;
+        lock (sync)
+        {
+            releaseImmediately = !active || targetWindow != destination;
+            if (!releaseImmediately)
+            {
+                double scale = sensitivity / 100.0;
+                pendingX += -cancelX * scale;
+                pendingY += -cancelY * scale;
+            }
+        }
+        if (releaseImmediately) EmitMovement(-cancelX, -cancelY, destination);
     }
 
     private void OutputLoop()
@@ -203,21 +228,11 @@ internal sealed class MouseSmootherEngine : IDisposable
 
         while (!cancellation.IsCancellationRequested)
         {
-            bool diagnosticActive;
-            lock (sync)
-                diagnosticActive = rightDiagnosticRemaining > 0 || diagnosticPending >= 1;
-            if (!diagnosticActive)
-            {
-                diagnosticWake.WaitOne();
-                previousTime = clock.Elapsed.TotalSeconds;
-                nextTick = previousTime;
-                continue;
-            }
-
             double now = clock.Elapsed.TotalSeconds;
             double deltaTime = Math.Clamp(now - previousTime, 0, MaxCatchUpSeconds);
             previousTime = now;
-            int output = 0;
+            int outputX = 0;
+            int outputY = 0;
             IntPtr destination = IntPtr.Zero;
 
             lock (sync)
@@ -228,12 +243,13 @@ internal sealed class MouseSmootherEngine : IDisposable
                     if (rightDiagnosticRemaining > 0)
                     {
                         double testTime = Math.Min(deltaTime, rightDiagnosticRemaining);
-                        diagnosticPending += RightDiagnosticSpeed * testTime;
+                        pendingX += RightDiagnosticSpeed * testTime;
                         rightDiagnosticRemaining -= testTime;
                     }
 
                     destination = targetWindow;
-                    if (diagnosticPending > 0)
+                    double distance = Math.Sqrt(pendingX * pendingX + pendingY * pendingY);
+                    if (distance > 0)
                     {
                         if (smoothing == 0) outputSpeed = maxSpeed;
                         else
@@ -245,33 +261,53 @@ internal sealed class MouseSmootherEngine : IDisposable
                     }
                     else outputSpeed = 0;
 
-                    if (diagnosticPending >= 1 && speedBudget >= 1)
+                    if (distance >= 1 && speedBudget >= 1)
                     {
                         double freshBudget = outputSpeed * deltaTime;
                         double maxStep = Math.Min(speedBudget, Math.Max(1, freshBudget));
-                        output = (int)Math.Min(diagnosticPending, maxStep);
-                        diagnosticPending -= output;
-                        speedBudget -= output;
+                        double targetDistance = Math.Min(distance, maxStep);
+                        double ratio = targetDistance / distance;
+                        outputX = (int)Math.Round(pendingX * ratio, MidpointRounding.AwayFromZero);
+                        outputY = (int)Math.Round(pendingY * ratio, MidpointRounding.AwayFromZero);
+
+                        double outputDistance = Math.Sqrt((double)outputX * outputX + (double)outputY * outputY);
+                        if (outputDistance > targetDistance || outputDistance > distance)
+                        {
+                            outputX = (int)Math.Truncate(pendingX * ratio);
+                            outputY = (int)Math.Truncate(pendingY * ratio);
+                            outputDistance = Math.Sqrt((double)outputX * outputX + (double)outputY * outputY);
+                        }
+
+                        if (outputX == 0 && outputY == 0 && targetDistance >= 1)
+                        {
+                            if (Math.Abs(pendingX) >= Math.Abs(pendingY)) outputX = Math.Sign(pendingX);
+                            else outputY = Math.Sign(pendingY);
+                            outputDistance = 1;
+                        }
+
+                        if (outputDistance > 0)
+                        {
+                            pendingX -= outputX;
+                            pendingY -= outputY;
+                            speedBudget = Math.Max(0, speedBudget - outputDistance);
+                        }
                     }
                 }
                 else
                 {
                     speedBudget = 0;
                     outputSpeed = 0;
-                    previousGain = null;
                     lastBudgetTime = now;
                 }
             }
 
-            if (output != 0 && !EmitMovement(output, 0, destination))
+            if ((outputX != 0 || outputY != 0) && !EmitMovement(outputX, outputY, destination))
             {
                 lock (sync)
                 {
-                    if (active && targetWindow == destination)
-                    {
-                        diagnosticPending += output;
-                        speedBudget += output;
-                    }
+                    pendingX += outputX;
+                    pendingY += outputY;
+                    speedBudget += Math.Sqrt((double)outputX * outputX + (double)outputY * outputY);
                     outputFailed = true;
                 }
             }
@@ -306,10 +342,10 @@ internal sealed class MouseSmootherEngine : IDisposable
 
     private void ClearPending()
     {
-        diagnosticPending = 0;
+        pendingX = 0;
+        pendingY = 0;
         speedBudget = 0;
         outputSpeed = 0;
-        previousGain = null;
     }
 
     private static bool EmitMovement(int x, int y, IntPtr destination)
@@ -338,10 +374,8 @@ internal sealed class MouseSmootherEngine : IDisposable
     {
         Stop();
         cancellation.Cancel();
-        diagnosticWake.Set();
         rawInputListener.Dispose();
         outputThread.Join(500);
-        diagnosticWake.Dispose();
         NativeMethods.EndHighResolutionTimer();
         cancellation.Dispose();
     }

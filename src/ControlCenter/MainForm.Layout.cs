@@ -5,9 +5,10 @@ public sealed partial class MainForm
     private Control BuildTitleBar()
     {
         var bar = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Margin = Padding.Empty };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 7, RowCount = 1, Padding = new Padding(12, 0, 7, 0), BackColor = Color.Transparent };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 1, Padding = new Padding(12, 0, 7, 0), BackColor = Color.Transparent };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 27));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 86));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
@@ -15,16 +16,23 @@ public sealed partial class MainForm
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
         var mark = new Label { Text = "M", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(13, 25, 39), BackColor = Accent, Font = new Font(UiFont, 13F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 8, 0, 8) };
         var title = new Label { Text = "MOTION SICKNESS", Dock = DockStyle.Fill, ForeColor = TextMain, Font = new Font(UiFont, 10F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0), Cursor = Cursors.SizeAll };
+        var curtain = ChromeButton("Curtain", "Emergency screen curtain");
+        curtain.Font = BodyFont;
+        curtain.BackColor = Color.FromArgb(94, 49, 55);
+        curtain.FlatAppearance.MouseOverBackColor = Color.FromArgb(130, 61, 66);
+        curtain.Click += (_, _) => OpenEmergencyCurtain();
+        Disposed += (_, _) => emergencyCurtain?.Dispose();
         var expand = ChromeButton("□", "패널 크기 전환");
         var close = ChromeButton("×", "종료");
         close.FlatAppearance.MouseOverBackColor = Color.FromArgb(169, 56, 69);
         layout.Controls.Add(mark, 0, 0);
         layout.Controls.Add(title, 1, 0);
-        layout.Controls.Add(undoButton, 2, 0);
-        layout.Controls.Add(redoButton, 3, 0);
-        layout.Controls.Add(dockButton, 4, 0);
-        layout.Controls.Add(expand, 5, 0);
-        layout.Controls.Add(close, 6, 0);
+        layout.Controls.Add(curtain, 2, 0);
+        layout.Controls.Add(undoButton, 3, 0);
+        layout.Controls.Add(redoButton, 4, 0);
+        layout.Controls.Add(dockButton, 5, 0);
+        layout.Controls.Add(expand, 6, 0);
+        layout.Controls.Add(close, 7, 0);
         bar.Controls.Add(layout);
         foreach (Control control in new Control[] { bar, layout, mark, title })
         {
@@ -103,17 +111,18 @@ public sealed partial class MainForm
 
     private void BuildIntegratedPage()
     {
-        var brightnessCard = NewCard(430, 230);
+        var brightnessCard = NewCard(430, 280);
         brightnessCard.Controls.Add(CardTitle("밝기 · 색상"));
         AddRow(brightnessCard, "밝기 보정 강도", brightnessStrength, 42);
-        AddRow(brightnessCard, "색상 모드", colorModeButton, 98);
-        brightnessCard.Controls.Add(new Label { Text = "밝기 판정 기준", AutoSize = true, ForeColor = TextMain, Font = BodyFont, Location = new Point(16, 145), BackColor = Color.Transparent });
-        darkThreshold.Location = new Point(153, 140);
+        AddRow(brightnessCard, "색상 자극 완화", colorStrength, 94);
+        AddRow(brightnessCard, "색상 모드", colorModeButton, 147);
+        brightnessCard.Controls.Add(new Label { Text = "밝기 판정 기준", AutoSize = true, ForeColor = TextMain, Font = BodyFont, Location = new Point(16, 194), BackColor = Color.Transparent });
+        darkThreshold.Location = new Point(153, 189);
         brightnessCard.Controls.Add(darkThreshold);
-        referencePoint.Location = new Point(250, 142);
+        referencePoint.Location = new Point(250, 191);
         brightnessCard.Controls.Add(referencePoint);
         brightnessCard.Controls.Add(colorFilterButton);
-        colorFilterButton.Location = new Point(16, 178);
+        colorFilterButton.Location = new Point(16, 227);
 
         var mouseCard = NewCard(430, 261);
         mouseCard.Controls.Add(CardTitle("마우스 절대 속도 제한"));
@@ -152,17 +161,18 @@ public sealed partial class MainForm
     {
         var content = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent };
         content.Controls.Add(SectionTitle("현재 창 녹화"));
-        var card = NewCard(430, 190);
+        var card = NewCard(430, 218);
         card.Controls.Add(CardTitle("녹화 제어"));
         cursorCapture.Location = new Point(16, 48);
-        card.Controls.Add(cursorCapture);
-        recordStart.Location = new Point(16, 86);
-        recordPause.Location = new Point(150, 86);
-        recordStop.Location = new Point(270, 86);
+        captureVisibleRegion.Location = new Point(16, 73);
+        card.Controls.AddRange([cursorCapture, captureVisibleRegion]);
+        recordStart.Location = new Point(16, 113);
+        recordPause.Location = new Point(150, 113);
+        recordStop.Location = new Point(270, 113);
         recordPause.Enabled = false;
         recordStop.Enabled = false;
         card.Controls.AddRange([recordStart, recordPause, recordStop]);
-        recordStatus.Location = new Point(16, 140);
+        recordStatus.Location = new Point(16, 167);
         recordStatus.Text = "대기 중";
         card.Controls.Add(recordStatus);
         content.Controls.Add(card);

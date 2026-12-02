@@ -15,7 +15,8 @@ public sealed record AnalysisSample(
     double? MouseSpeed = null,
     double? InputLagMilliseconds = null,
     double? ScreenLagMilliseconds = null,
-    double RepeatedMotionScore = 0);
+    double RepeatedMotionScore = 0,
+    double? ColorStimulation = null);
 
 public sealed record RiskSegment(double StartSeconds, double EndSeconds, double PeakRisk);
 

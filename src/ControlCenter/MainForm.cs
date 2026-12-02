@@ -34,6 +34,7 @@ public sealed partial class MainForm : Form
     private readonly CalmFilter.MainForm calm = new() { IntegratedMode = true };
     private readonly MouseSmootherWindows.MainForm mouse = new() { IntegratedMode = true };
     private readonly TrackBar brightnessStrength = new() { Minimum = 0, Maximum = 100, Value = 55, TickFrequency = 100, TickStyle = TickStyle.BottomRight, Width = 230, Height = 45, BackColor = Card };
+    private readonly TrackBar colorStrength = new() { Minimum = 0, Maximum = 100, TickFrequency = 100, TickStyle = TickStyle.BottomRight, Width = 230, Height = 45, BackColor = Card };
     private readonly NumericUpDown darkThreshold = new() { Minimum = CorrectionSettings.MinBrightness, Maximum = CorrectionSettings.MaxBrightness, Value = 75, Width = 82, Font = BodyFont, BackColor = MainPanelSurface, ForeColor = TextMain, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Center };
     private readonly Button colorModeButton = new() { Width = 240, Height = 30, FlatStyle = FlatStyle.Flat, Font = BodyFont, BackColor = Card, ForeColor = TextMain, Text = "자동 균형", TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 28, 0), Cursor = Cursors.Hand, UseVisualStyleBackColor = false };
     private readonly ContextMenuStrip colorModeMenu = new() { BackColor = Card, ForeColor = TextMain, Font = BodyFont, ShowImageMargin = false };
@@ -46,6 +47,7 @@ public sealed partial class MainForm : Form
     private readonly TrackBar mouseSmoothing = new() { Minimum = 0, Maximum = 100, Value = 0, TickFrequency = 100, TickStyle = TickStyle.BottomRight, Width = 230, Height = 45, BackColor = Card };
     private readonly Button mouseToggleButton;
     private readonly CheckBox cursorCapture = new() { Text = "마우스 커서 포함", Checked = true, AutoSize = true, ForeColor = TextMain, BackColor = Color.Transparent };
+    private readonly CheckBox captureVisibleRegion = new() { Text = "보정이 보이는 화면 영역 녹화 (위치 고정)", AutoSize = true, ForeColor = TextMain, BackColor = Color.Transparent };
     private readonly Button recordStart = null!;
     private readonly Button recordPause = null!;
     private readonly Button recordStop = null!;
@@ -145,6 +147,7 @@ public sealed partial class MainForm : Form
         };
         colorModeButton.Click += (_, _) => colorModeMenu.Show(colorModeButton, new Point(0, colorModeButton.Height));
         brightnessStrength.ValueChanged += (_, _) => ApplyColorSettings();
+        colorStrength.ValueChanged += (_, _) => ApplyColorSettings();
         darkThreshold.ValueChanged += (_, _) => ApplyColorSettings();
         referencePoint.CheckedChanged += (_, _) => ApplyColorSettings();
         colorFilterButton.Click += (_, _) =>
@@ -183,7 +186,12 @@ public sealed partial class MainForm : Form
             quickFilterTrayIcon?.Dispose();
             CloseQuickFilters(restoreFocus: false);
         };
-        recordStart.Click += (_, _) => recorder.StartSelectedRecording();
+        recordStart.Click += (_, _) =>
+        {
+            recorder.IncludeCursor = cursorCapture.Checked;
+            recorder.CaptureVisibleRegion = captureVisibleRegion.Checked;
+            recorder.StartSelectedRecording();
+        };
         recordPause.Click += (_, _) => recorder.ToggleRecordingPause();
         recordStop.Click += (_, _) => recorder.StopActiveRecording();
         stateTimer.Tick += (_, _) => RefreshStatus();
@@ -311,6 +319,8 @@ public sealed partial class MainForm : Form
         UpdateAutoFitTarget((targetPicker.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero);
         if (targetPicker.SelectedItem is not WindowChoice selected)
         {
+            recorder.UseSharedWindow(IntPtr.Zero, string.Empty);
+            calm.ConfigureSharedWindow(IntPtr.Zero, string.Empty);
             mouse.UseSharedWindow(IntPtr.Zero, string.Empty);
             targetMessage.Text = "먼저 사용할 창을 선택하세요";
             SetFeatureTabsEnabled(false);
@@ -375,7 +385,7 @@ public sealed partial class MainForm : Form
     private void ApplyColorSettings()
     {
         if (applyingCorrectionSettings) return;
-        calm.SetIntegratedOptions(brightnessStrength.Value, (int)darkThreshold.Value, colorModeIndex, referencePoint.Checked);
+        calm.SetIntegratedOptions(brightnessStrength.Value, (int)darkThreshold.Value, colorModeIndex, referencePoint.Checked, colorStrength.Value);
     }
 
     private void UpdateFilterButton() =>
@@ -406,7 +416,7 @@ public sealed partial class MainForm : Form
         recordPause.Enabled = recorder.IsRecording;
         recordStop.Enabled = recorder.IsRecording;
         recordPause.Text = recorder.IsPaused ? "계속" : "일시정지";
-        cursorCapture.Enabled = !recorder.IsRecording;
+        cursorCapture.Enabled = captureVisibleRegion.Enabled = !recorder.IsRecording;
         recorder.IncludeCursor = cursorCapture.Checked;
     }
 
@@ -423,15 +433,19 @@ public sealed partial class MainForm : Form
     {
         RunSettingsAction("폴더 열기", () =>
         {
-            for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-            {
-                string path = Path.Combine(directory.FullName, "test-videos");
-                if (!Directory.Exists(path)) continue;
-                OpenFolder(path);
-                return;
-            }
-            MessageBox.Show(drawerPopup, "테스트 영상 폴더를 찾을 수 없습니다.", "폴더 열기", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (FindTestVideosFolder() is { } path) OpenFolder(path);
+            else MessageBox.Show(drawerPopup, "테스트 영상 폴더를 찾을 수 없습니다.", "폴더 열기", MessageBoxButtons.OK, MessageBoxIcon.Information);
         });
+    }
+
+    private static string? FindTestVideosFolder()
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string path = Path.Combine(directory.FullName, "test-videos");
+            if (Directory.Exists(path)) return path;
+        }
+        return null;
     }
 
     private static void OpenFolder(string path)

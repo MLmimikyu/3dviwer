@@ -7,7 +7,8 @@ public sealed partial class MainForm
 {
     private sealed record SettingsSnapshot(CorrectionSettings Correction, FovView.Options Fov,
         IntPtr Target, bool DisplayEnabled, bool MouseEnabled, bool FovEnabled,
-        bool IncludeCursor, bool LargePanel, Point Location);
+        bool IncludeCursor, bool CaptureVisibleRegion, bool LargePanel, Point Location,
+        Dictionary<string, AutoFitAnalysis> FitAnalyses);
 
     private readonly Stack<SettingsSnapshot> undoSettings = new();
     private readonly Stack<SettingsSnapshot> redoSettings = new();
@@ -22,11 +23,12 @@ public sealed partial class MainForm
         undoButton.Click += (_, _) => ReplaySettings(undoSettings, redoSettings);
         redoButton.Click += (_, _) => ReplaySettings(redoSettings, undoSettings);
         drawerPopup.HandleSettingsShortcut = HandleSettingsShortcut;
-        foreach (TrackBar slider in new[] { brightnessStrength, mouseSpeedSlider, mouseSensitivitySlider, mouseSmoothing })
+        foreach (TrackBar slider in new[] { brightnessStrength, colorStrength, mouseSpeedSlider, mouseSensitivitySlider, mouseSmoothing })
             slider.ValueChanged += (sender, _) => RecordSettingsChange(sender as Control);
         darkThreshold.ValueChanged += (_, _) => RecordSettingsChange();
         referencePoint.CheckedChanged += (_, _) => RecordSettingsChange();
         cursorCapture.CheckedChanged += (_, _) => RecordSettingsChange();
+        captureVisibleRegion.CheckedChanged += (_, _) => RecordSettingsChange();
         fov.OptionsChanged += (sender, _) => RecordSettingsChange(sender as Control);
         UpdateHistoryButtons();
     }
@@ -34,7 +36,7 @@ public sealed partial class MainForm
     private SettingsSnapshot CaptureSettingsSnapshot() => new(CaptureCorrectionSettings(), fov.CaptureOptions(),
         (targetPicker.SelectedItem as WindowChoice)?.Handle ?? IntPtr.Zero,
         colorCorrection.IsEnabled, mouseCorrection.IsEnabled, fovCorrection.IsEnabled,
-        cursorCapture.Checked, large, locationBeforeMinimize ?? Location);
+        cursorCapture.Checked, captureVisibleRegion.Checked, large, locationBeforeMinimize ?? Location, autoFitAnalyses);
 
     private void RecordSettingsChange(Control? source = null)
     {
@@ -87,7 +89,15 @@ public sealed partial class MainForm
                     targetPicker.SelectedIndex = -1;
             }
 
+            if ((targetPicker.SelectedItem as WindowChoice)?.Handle == snapshot.Target ||
+                snapshot.Target == IntPtr.Zero && targetPicker.SelectedItem is null)
+            {
+                if (!ReferenceEquals(autoFitAnalyses, snapshot.FitAnalyses))
+                    autoFitStatus.Text = string.Empty;
+                autoFitAnalyses = snapshot.FitAnalyses;
+            }
             ApplyCorrectionSettings(snapshot.Correction);
+            UpdateAutoFitSummary(snapshot.Correction);
             fov.ApplyOptions(snapshot.Fov);
             if (targetPicker.SelectedItem is WindowChoice)
             {
@@ -96,6 +106,7 @@ public sealed partial class MainForm
                 fovCorrection.SetEnabled(snapshot.FovEnabled);
             }
             cursorCapture.Checked = snapshot.IncludeCursor;
+            captureVisibleRegion.Checked = snapshot.CaptureVisibleRegion;
             large = snapshot.LargePanel;
             if (dockAnimationTimer.Enabled)
             {
