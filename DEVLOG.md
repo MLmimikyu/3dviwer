@@ -115,3 +115,9 @@
 - [`4a4b0a9`](https://github.com/MLmimikyu/3dviwer/commit/4a4b0a97627d43bbcabbfad73de88421faf51331) Add minimized quick filter wheel with pointer targeting — MLmimikyu
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/52267d0783b3...4a4b0a97627d)
+
+## 2026-12-02 23:48 KST · `master` · juilleislearning
+
+- [`2dc7bdd`](https://github.com/MLmimikyu/3dviwer/commit/2dc7bdd35bc0a29cf1aa91bb93dd55768d017911) Add files via upload — Mai Chi
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/4a4b0a97627d...2dc7bdd35bc0)
