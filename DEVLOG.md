@@ -121,3 +121,10 @@
 - [`2dc7bdd`](https://github.com/MLmimikyu/3dviwer/commit/2dc7bdd35bc0a29cf1aa91bb93dd55768d017911) Add files via upload — Mai Chi
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/4a4b0a97627d...2dc7bdd35bc0)
+
+## 2026-12-03 04:55 KST · `master` · sungshen
+
+- [`0b2a30d`](https://github.com/MLmimikyu/3dviwer/commit/0b2a30d5ab31aa2f6c75d0c0af0944f188162382) Add bidirectional FOV adjustment and settings undo history — Shin Seong
+- [`13bb5ee`](https://github.com/MLmimikyu/3dviwer/commit/13bb5eeb27bee90f89136869759fe97b6d0fb5c4) Add color-aware risk tuning, emergency curtain, and Control Center CLI — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/2dc7bdd35bc0...13bb5eeb27be)
