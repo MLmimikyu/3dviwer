@@ -38,11 +38,11 @@ Windows에서 **.NET 8 x64 SDK**를 설치한 뒤 저장소 루트에서 실행�
 
 | 비교 | 재생 속도 | 발표용 파일 |
 | --- | --- | --- |
-| 색상 보정 | 0.65배 | [색상 전후 GIF](media/color-before-after.gif) |
-| 마우스 보정 | 0.8배 | [마우스 전후 GIF](media/mouse-before-after.gif) |
-| FOV 보정 | 0.7배 | [FOV 전후 GIF](media/fov-before-after.gif) |
+| 색상 보정 | 0.7배 | [색상 전후 GIF](media/color-before-after.gif) |
+| 마우스 보정 | 0.85배 | [마우스 전후 GIF](media/mouse-before-after.gif) |
+| FOV 보정 | 0.75배 | [FOV 전후 GIF](media/fov-before-after.gif) |
 
-![같은 동굴 장면의 색상 보정 전후 비교](media/color-before-after.gif)
+![같은 장소에서 하늘과 잔디의 색상 보정을 전후로 비교](media/color-before-after.gif)
 
 다른 환경으로 설정을 옮길 때는 **자동맞춤 → 보정 설정 HEX**에서 복사하거나 **데이터 → 현재 설정 JSON 저장**으로 내보냅니다. [화면](guides/CALM_FILTER.md) · [마우스](guides/MOUSE_SMOOTHER.md) · [FOV](guides/FOV_CORRECTION.md)
 
