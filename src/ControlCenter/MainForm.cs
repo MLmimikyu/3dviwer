@@ -24,11 +24,11 @@ public sealed partial class MainForm : Form
     private readonly Panel drawer = new() { Dock = DockStyle.Fill, BackColor = TransparentSurface, Visible = false, Margin = Padding.Empty };
     private readonly SettingsDrawer drawerPopup = new() { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, BackColor = TransparentSurface, TransparencyKey = TransparentSurface, TopMost = true };
     private readonly Panel[] pages = new Panel[5];
-    private readonly FlowLayoutPanel correctionContent = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
+    private readonly FlowLayoutPanel correctionContent = CreatePageContent();
     private readonly List<AccordionSection> integratedSections = new();
     private readonly FovCorrection.FovView fov = new(useExternalMouseInput: true) { Dock = DockStyle.Fill };
-    private readonly Panel recordingPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14), Visible = false };
-    private readonly Panel dataPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14), Visible = false };
+    private readonly Panel recordingPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false };
+    private readonly Panel dataPage = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false };
     private readonly Panel backendHost = new() { Visible = true, Size = new Size(1, 1), Location = new Point(-2, -2) };
     private readonly WindowRecorder.MainForm recorder = new() { IntegratedMode = true };
     private readonly CalmFilter.MainForm calm = new() { IntegratedMode = true };

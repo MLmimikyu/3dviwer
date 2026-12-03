@@ -9,15 +9,17 @@ public sealed partial class MainForm
     private readonly TextBox assistantTranscript = new()
     {
         ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
-        BackColor = MainPanelSurface, ForeColor = TextMain, Font = BodyFont, AccessibleName = "AI 대화 기록"
+        BackColor = MainPanelSurface, ForeColor = TextMain, Font = BodyFont,
+        BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Plus 대화 기록"
     };
     private readonly TextBox assistantInput = new()
     {
         Dock = DockStyle.Fill, Font = BodyFont, MaxLength = 2000, PlaceholderText = "메시지를 입력하세요",
-        AccessibleName = "AI 메시지"
+        BackColor = MainPanelSurface, ForeColor = TextMain, BorderStyle = BorderStyle.FixedSingle,
+        AccessibleName = "Plus 메시지"
     };
-    private readonly Label assistantStatus = new() { AutoSize = true, ForeColor = TextMuted, Dock = DockStyle.Fill };
-    private readonly Button assistantSend = QuietButton("보내기");
+    private readonly Label assistantStatus = new() { AutoSize = true, ForeColor = TextMuted, Dock = DockStyle.Fill, Font = BodyFont };
+    private readonly Button assistantSend = AccentButton("보내기");
     private readonly Button assistantSpeak = QuietButton("말하기");
     private readonly Button assistantSaveProposal = QuietButton("JSON 저장");
     private readonly Button assistantApply = QuietButton("제안 적용");
@@ -26,8 +28,10 @@ public sealed partial class MainForm
 
     private Panel BuildAssistantPage()
     {
-        var page = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14), Visible = false };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
+        var page = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false };
+        var content = CreatePageContent();
+        var card = NewCard(430, 442);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = Color.Transparent };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -36,7 +40,8 @@ public sealed partial class MainForm
         layout.Controls.Add(new Label
         {
             Text = "메시지와 보정 설정을 OpenAI에 보냅니다. 제안은 확인 후 적용됩니다.",
-            AutoSize = true, MaximumSize = new Size(500, 0), ForeColor = TextMain
+            AutoSize = true, MaximumSize = new Size(400, 0), ForeColor = TextMuted,
+            Font = BodyFont, Margin = new Padding(3, 2, 3, 8)
         }, 0, 0);
         layout.Controls.Add(assistantTranscript, 0, 1);
         layout.Controls.Add(assistantInput, 0, 2);
@@ -45,7 +50,9 @@ public sealed partial class MainForm
         actions.Controls.AddRange([assistantSend, assistantSpeak, assistantApply, assistantSaveProposal, clear]);
         layout.Controls.Add(actions, 0, 3);
         layout.Controls.Add(assistantStatus, 0, 4);
-        page.Controls.Add(layout);
+        card.Controls.Add(layout);
+        content.Controls.Add(CreateAccordionSection("Plus 대화", card));
+        page.Controls.Add(content);
 
         SetAssistantProposal(null);
         assistantSaveProposal.Click += (_, _) => SaveAssistantProposal();

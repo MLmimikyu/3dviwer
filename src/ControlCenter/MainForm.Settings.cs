@@ -14,25 +14,26 @@ public sealed partial class MainForm
 
     private readonly ComboBox autoFitReportPicker = new()
     {
-        Location = new Point(16, 44), Width = 398, DropDownStyle = ComboBoxStyle.DropDownList,
-        AccessibleName = "저장된 분석 결과", Font = BodyFont
+        Location = new Point(16, 14), Width = 398, DropDownStyle = ComboBoxStyle.DropDownList,
+        AccessibleName = "저장된 분석 결과", Font = BodyFont, FlatStyle = FlatStyle.Flat,
+        BackColor = MainPanelSurface, ForeColor = TextMain
     };
 
     private readonly Label autoFitSummary = new()
     {
-        Location = new Point(16, 128), Size = new Size(398, 99), ForeColor = TextMain,
+        Location = new Point(16, 98), Size = new Size(398, 99), ForeColor = TextMain,
         BackColor = Color.Transparent, Font = BodyFont
     };
     private readonly Label autoFitStatus = new()
     {
-        Location = new Point(16, 230), Size = new Size(398, 49), ForeColor = TextMuted,
+        Location = new Point(16, 200), Size = new Size(398, 49), ForeColor = TextMuted,
         BackColor = Color.Transparent, Font = BodyFont
     };
     private readonly TextBox settingsHex = new()
     {
-        Location = new Point(16, 42), Size = new Size(398, 88), Multiline = true,
+        Location = new Point(16, 14), Size = new Size(398, 88), Multiline = true,
         ScrollBars = ScrollBars.Vertical, MaxLength = 8192, BackColor = MainPanelSurface, ForeColor = TextMain,
-        AccessibleName = "보정 설정 HEX"
+        AccessibleName = "보정 설정 HEX", Font = BodyFont, BorderStyle = BorderStyle.FixedSingle
     };
     private Dictionary<string, AutoFitAnalysis> autoFitAnalyses = new(StringComparer.OrdinalIgnoreCase);
     private bool fittingAnalyses;
@@ -42,15 +43,11 @@ public sealed partial class MainForm
 
     private void BuildAutoFitPage()
     {
-        var content = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
-            AutoScroll = true, BackColor = Color.Transparent
-        };
+        var content = CreatePageContent();
 
-        var fitCard = NewCard(430, 331);
+        var fitCard = NewCard(430, 302);
         var loadAnalysis = AccentButton("선택한 결과 적용");
-        loadAnalysis.Location = new Point(16, 79);
+        loadAnalysis.Location = new Point(16, 49);
         loadAnalysis.Enabled = false;
         autoFitReportPicker.DropDown += (_, _) => RefreshAutoFitReports();
         autoFitReportPicker.SelectedIndexChanged += (_, _) =>
@@ -71,9 +68,9 @@ public sealed partial class MainForm
             }
         };
         var addReports = QuietButton("분석 JSON 여러 개 추가");
-        addReports.Location = new Point(16, 282);
+        addReports.Location = new Point(16, 252);
         var clearReports = QuietButton("누적 초기화");
-        clearReports.Location = new Point(252, 282);
+        clearReports.Location = new Point(252, 252);
         addReports.Click += async (_, _) =>
         {
             using var dialog = new OpenFileDialog
@@ -99,28 +96,36 @@ public sealed partial class MainForm
             ClearAutoFitReports();
         };
         fitCard.Controls.AddRange([addReports, clearReports]);
-        fitCard.Controls.AddRange([CardTitle("영상 분석 기반 자동맞춤"), autoFitReportPicker, loadAnalysis, autoFitSummary, autoFitStatus]);
+        fitCard.Controls.AddRange([autoFitReportPicker, loadAnalysis, autoFitSummary, autoFitStatus]);
 
         var hexCard = NewCard(430, 186);
+        var hexStatus = new Label
+        {
+            Location = new Point(16, 151), Size = new Size(398, 28), ForeColor = TextMuted,
+            BackColor = Color.Transparent, Font = BodyFont
+        };
         var importHex = QuietButton("HEX 가져오기");
-        importHex.Location = new Point(16, 138);
+        importHex.Location = new Point(16, 109);
         importHex.Click += (_, _) => RunSettingsAction("HEX 가져오기", () =>
         {
             ApplyCorrectionSettings(CorrectionSettings.ImportHex(settingsHex.Text));
-            autoFitStatus.Text = "HEX 보정 설정을 적용했습니다.";
+            hexStatus.Text = "HEX 보정 설정을 적용했습니다.";
         });
         var exportHex = QuietButton("HEX 내보내기");
-        exportHex.Location = new Point(173, 138);
+        exportHex.Location = new Point(173, 109);
         exportHex.Click += (_, _) =>
         {
             settingsHex.Text = CaptureCorrectionSettings().ExportHex();
             settingsHex.Focus();
             settingsHex.SelectAll();
-            autoFitStatus.Text = "선택된 HEX를 복사해 공유할 수 있습니다.";
+            hexStatus.Text = "선택된 HEX를 복사해 공유할 수 있습니다.";
         };
-        hexCard.Controls.AddRange([CardTitle("보정 설정 HEX"), settingsHex, importHex, exportHex]);
+        hexCard.Controls.AddRange([settingsHex, importHex, exportHex, hexStatus]);
 
-        content.Controls.AddRange([fitCard, hexCard]);
+        content.Controls.AddRange([
+            CreateAccordionSection("영상 분석 기반 자동맞춤", fitCard),
+            CreateAccordionSection("보정 설정 HEX", hexCard)
+        ]);
         pages[2].Controls.Add(content);
     }
 

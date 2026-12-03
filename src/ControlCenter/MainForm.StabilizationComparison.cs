@@ -6,26 +6,26 @@ public sealed partial class MainForm
 {
     private Control BuildStabilizationComparisonCard()
     {
-        var card = NewCard(430, 138);
+        var card = NewCard(430, 108);
         var compare = AccentButton("안정화 전후 비교");
-        compare.Location = new Point(16, 43);
+        compare.Location = new Point(16, 14);
         var cancel = QuietButton("취소");
-        cancel.Location = new Point(193, 43);
+        cancel.Location = new Point(193, 14);
         cancel.Visible = false;
         var progressBar = new ProgressBar
         {
-            Location = new Point(16, 84), Size = new Size(396, 9), Visible = false,
+            Location = new Point(16, 55), Size = new Size(396, 9), Visible = false,
             AccessibleName = "안정화 전후 비교 진행률"
         };
         var status = new Label
         {
-            Location = new Point(16, 100), Size = new Size(396, 34), AutoEllipsis = true,
+            Location = new Point(16, 71), Size = new Size(396, 34), AutoEllipsis = true,
             ForeColor = TextMuted, BackColor = Color.Transparent,
             Text = "MP4 하나로 안정화 OFF와 ON을 비교합니다."
         };
         var table = new TableLayoutPanel
         {
-            Location = new Point(16, 138), Size = new Size(398, 75),
+            Location = new Point(16, 108), Size = new Size(398, 75),
             ColumnCount = 4, RowCount = 3, Visible = false, BackColor = Color.Transparent,
             AccessibleName = "안정화 전후 측정값"
         };
@@ -78,7 +78,7 @@ public sealed partial class MainForm
             cancel.Visible = cancel.Enabled = progressBar.Visible = true;
             progressBar.Value = 0;
             status.Text = "안정화 전후 비교 중… 0%";
-            card.Height = 138;
+            card.Height = 108;
             table.Visible = false;
             var progress = new Progress<int>(percent =>
             {
@@ -97,7 +97,7 @@ public sealed partial class MainForm
                 status.Text = $"{Path.GetFileName(lastPicked)}\n{result.Before.Samples.Count:N0}개 샘플 · " +
                     (result.UsedMouseCounts ? "마우스 입력 기록 적용" : "화면 움직임으로 보정");
                 table.Visible = true;
-                card.Height = 221;
+                card.Height = 191;
             }
             catch (OperationCanceledException)
             {
@@ -120,7 +120,7 @@ public sealed partial class MainForm
             }
         };
 
-        card.Controls.AddRange([CardTitle("영상 흔들림 비교"), compare, cancel, progressBar, status, table]);
+        card.Controls.AddRange([compare, cancel, progressBar, status, table]);
         return card;
 
         Label AddCell(string text, int column, int row)

@@ -23,9 +23,7 @@ public sealed partial class MainForm
             RestorePreMinimizeLocation();
         }
         if (drawerOpen && selectedTab == index) { CollapseDrawer(); return; }
-        drawerAnimationTimer.Stop();
-        revealingSectionsSequentially = false;
-        accordionAnimationTarget = null;
+        FinishAccordionAnimation();
         selectedTab = index;
         drawerOpen = true;
         drawer.Visible = true;
@@ -45,9 +43,7 @@ public sealed partial class MainForm
 
     private void CollapseDrawer()
     {
-        drawerAnimationTimer.Stop();
-        revealingSectionsSequentially = false;
-        accordionAnimationTarget = null;
+        FinishAccordionAnimation();
         foreach (AccordionSection section in integratedSections)
         {
             section.IsExpanded = false;
