@@ -190,3 +190,9 @@
 - [`d25e8d1`](https://github.com/MLmimikyu/3dviwer/commit/d25e8d1807568c7e8842cea26eb87aa55e4e5896) Delete doc/Calm_Filter_LaTeX.tex — Mai Chi
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/c3e433889e6f...d25e8d180756)
+
+## 2026-12-03 23:20 KST · `master` · sungshen
+
+- [`fd32e3c`](https://github.com/MLmimikyu/3dviwer/commit/fd32e3c684cbd4e0b50a8e0b757f37be714cd351) Publish CSE406 final report and organize documentation — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/d25e8d180756...fd32e3c684cb)
