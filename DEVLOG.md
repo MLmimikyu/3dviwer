@@ -128,3 +128,9 @@
 - [`13bb5ee`](https://github.com/MLmimikyu/3dviwer/commit/13bb5eeb27bee90f89136869759fe97b6d0fb5c4) Add color-aware risk tuning, emergency curtain, and Control Center CLI — Shin Seong
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/2dc7bdd35bc0...13bb5eeb27be)
+
+## 2026-12-03 22:35 KST · `master` · juilleislearning
+
+- [`7954260`](https://github.com/MLmimikyu/3dviwer/commit/7954260a0cbfebe5ff8b42fd8a99c67cd85fd651) Add files via upload — Mai Chi
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/13bb5eeb27be...7954260a0cbf)
