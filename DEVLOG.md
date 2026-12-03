@@ -146,3 +146,9 @@
 - [`b247706`](https://github.com/MLmimikyu/3dviwer/commit/b2477062d4a5957e4517d1138911134c4015ed81) Delete doc/Calm_Filter_C.docx — Mai Chi
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/a684c7af24f6...b2477062d4a5)
+
+## 2026-12-03 22:39 KST · `master` · juilleislearning
+
+- [`9671c40`](https://github.com/MLmimikyu/3dviwer/commit/9671c409eea80d1c2d1a56611569c5d6399b1301) Add files via upload — Mai Chi
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/b2477062d4a5...9671c409eea8)
