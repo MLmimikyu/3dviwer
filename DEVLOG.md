@@ -208,3 +208,9 @@
 - [`641da0b`](https://github.com/MLmimikyu/3dviwer/commit/641da0b0f8444d600c75efd1f1413bec407d2968) Refresh application guides and add animated walkthroughs — Shin Seong
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/e11ee2a43f54...641da0b0f844)
+
+## 2026-12-04 02:46 KST · `master` · sungshen
+
+- [`25a0e2e`](https://github.com/MLmimikyu/3dviwer/commit/25a0e2e70bbf8cd13d832bb65e462c99a8973a3e) Add side-by-side correction demo GIF — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/641da0b0f844...25a0e2e70bbf)
