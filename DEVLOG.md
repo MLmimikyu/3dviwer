@@ -214,3 +214,9 @@
 - [`25a0e2e`](https://github.com/MLmimikyu/3dviwer/commit/25a0e2e70bbf8cd13d832bb65e462c99a8973a3e) Add side-by-side correction demo GIF — Shin Seong
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/641da0b0f844...25a0e2e70bbf)
+
+## 2026-12-04 02:50 KST · `master` · sungshen
+
+- [`27615d5`](https://github.com/MLmimikyu/3dviwer/commit/27615d54dc19c551f58a788abc012e0578fcce67) Split correction comparisons into presentation GIFs — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/25a0e2e70bbf...27615d54dc19)
