@@ -196,3 +196,9 @@
 - [`fd32e3c`](https://github.com/MLmimikyu/3dviwer/commit/fd32e3c684cbd4e0b50a8e0b757f37be714cd351) Publish CSE406 final report and organize documentation — Shin Seong
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/d25e8d180756...fd32e3c684cb)
+
+## 2026-12-04 02:04 KST · `master` · sungshen
+
+- [`e11ee2a`](https://github.com/MLmimikyu/3dviwer/commit/e11ee2a43f54024bf972b2158259174aa5fb27fb) Unify Control Center panels and add FOV demo — Codex
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/fd32e3c684cb...e11ee2a43f54)
