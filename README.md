@@ -6,6 +6,8 @@
 
 ![3D Viewer walkthrough showing the demo window, recording controls, and applying an analysis report](doc/media/quick-start.gif)
 
+[See color, mouse, and FOV corrections side by side](doc/USER_GUIDE.md#실제-플레이에서-보정-전후-비교)
+
 ## Run on Windows
 
 Install the **.NET 8 x64 SDK**, then launch Control Center from the repository root. The first build restores NuGet packages.
