@@ -202,3 +202,9 @@
 - [`e11ee2a`](https://github.com/MLmimikyu/3dviwer/commit/e11ee2a43f54024bf972b2158259174aa5fb27fb) Unify Control Center panels and add FOV demo — Codex
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/fd32e3c684cb...e11ee2a43f54)
+
+## 2026-12-04 02:22 KST · `master` · sungshen
+
+- [`641da0b`](https://github.com/MLmimikyu/3dviwer/commit/641da0b0f8444d600c75efd1f1413bec407d2968) Refresh application guides and add animated walkthroughs — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/e11ee2a43f54...641da0b0f844)
