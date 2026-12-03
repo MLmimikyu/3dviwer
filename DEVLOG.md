@@ -134,3 +134,9 @@
 - [`7954260`](https://github.com/MLmimikyu/3dviwer/commit/7954260a0cbfebe5ff8b42fd8a99c67cd85fd651) Add files via upload — Mai Chi
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/13bb5eeb27be...7954260a0cbf)
+
+## 2026-12-03 22:36 KST · `master` · juilleislearning
+
+- [`a684c7a`](https://github.com/MLmimikyu/3dviwer/commit/a684c7af24f6e6ea8a7a7b59e1786c91fd7d5c1d) Delete doc/Calm_Filter_IEEE.tex — Mai Chi
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/7954260a0cbf...a684c7af24f6)
