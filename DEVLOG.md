@@ -170,3 +170,11 @@
 - [`89c6e6c`](https://github.com/MLmimikyu/3dviwer/commit/89c6e6cd0fecdd756b5e0da02391de211e6f8667) Rename Calm_Filter_Specifications.pdf to Calm_Filter_Document.pdf — Mai Chi
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/ffeedc1783b9...89c6e6cd0fec)
+
+## 2026-12-03 22:50 KST · `master` · sungshen
+
+- [`3a14f44`](https://github.com/MLmimikyu/3dviwer/commit/3a14f44e2d1a871f47b9e487878456ce2768501d) Add Control Center AI chat and JSON command proposals — Shin Seong
+- [`b6c2778`](https://github.com/MLmimikyu/3dviwer/commit/b6c27780df74701dff4e684eb51692f1258507a6) Gate FOV GP correction and update project report — Shin Seong
+- [`10cdc90`](https://github.com/MLmimikyu/3dviwer/commit/10cdc90a6651ca72222edfacc848befee47aa387) Merge remote-tracking branch 'origin/master' — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/89c6e6cd0fec...10cdc90a6651)
