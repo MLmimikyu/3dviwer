@@ -11,7 +11,7 @@ namespace ControlCenter;
 public sealed partial class MainForm
 {
     private static readonly JsonSerializerOptions CommandJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    private static readonly string[] PanelNames = ["corrections", "recording", "auto-fit", "data"];
+    private static readonly string[] PanelNames = ["corrections", "recording", "auto-fit", "data", "assistant"];
     private static readonly string[] CorrectionNames = ["display", "mouse", "fov"];
 
     internal async Task<string> ExecuteCommandAsync(string[] args)

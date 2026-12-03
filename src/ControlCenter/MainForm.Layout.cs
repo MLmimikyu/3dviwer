@@ -83,11 +83,11 @@ public sealed partial class MainForm
 
     private Control BuildTabs()
     {
-        var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(7, 4, 7, 4), BackColor = Color.Transparent };
-        string[] labels = ["통합보정", "녹화", "자동맞춤", "데이터"];
+        var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = tabs.Length, RowCount = 1, Padding = new Padding(7, 4, 7, 4), BackColor = Color.Transparent };
+        string[] labels = ["통합보정", "녹화", "자동맞춤", "데이터", "AI 대화"];
         for (int i = 0; i < labels.Length; i++)
         {
-            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / tabs.Length));
             int index = i;
             var button = new Button { Text = labels[i], Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 49, 74), ForeColor = TextMain, Font = new Font(UiFont, 10F, FontStyle.Bold), Margin = new Padding(2, 1, 2, 1), Enabled = true, Cursor = Cursors.Hand };
             button.UseVisualStyleBackColor = false;
@@ -106,6 +106,7 @@ public sealed partial class MainForm
         pages[1] = recordingPage;
         pages[2] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Visible = false, Padding = new Padding(14) };
         pages[3] = dataPage;
+        pages[4] = BuildAssistantPage();
         foreach (var page in pages) drawer.Controls.Add(page);
     }
 

@@ -59,6 +59,16 @@ $cli = ".\src\ControlCenterCli\bin\Release\net8.0\ControlCenterCli.exe"
 
 아래에서 대괄호는 생략할 수 있는 옵션입니다. 설정 명령에는 옵션을 하나 이상 지정합니다. 공백이 있는 파일 경로는 따옴표로 묶으세요. `stop-recording` 후에는 `status`에서 저장·분석 진행 상태를 확인할 수 있습니다.
 
+Windows ARM VM에서 CLI 실행 파일이 ARM64용 .NET 8을 요구하고 x64용 .NET 8만 설치돼 있다면, 빌드한 DLL을 x64 호스트로 실행합니다.
+
+```powershell
+$dotnet64 = "$env:ProgramFiles\dotnet\x64\dotnet.exe"
+$cliDll = ".\src\ControlCenterCli\bin\Release\net8.0\ControlCenterCli.dll"
+& $dotnet64 $cliDll --help
+& $dotnet64 $cliDll status
+& $dotnet64 $cliDll list-target-windows
+```
+
 ### 앱과 대상 창
 
 ```text
@@ -119,7 +129,7 @@ ControlCenterCli redo-settings
 ### 패널·빠른 필터·비상 암막
 
 ```text
-ControlCenterCli open-panel --panel corrections|recording|auto-fit|data
+ControlCenterCli open-panel --panel corrections|recording|auto-fit|data|assistant
 ControlCenterCli close-panel
 ControlCenterCli set-panel-expanded --expanded true|false
 ControlCenterCli set-correction-section-expanded --section display|mouse|fov --expanded true|false
@@ -136,6 +146,20 @@ ControlCenterCli open-test-videos-folder
 ControlCenterCli show-emergency-curtain
 ControlCenterCli hide-emergency-curtain
 ```
+
+## AI 대화
+
+Windows PowerShell에서 API 키를 입력한 뒤 같은 창에서 Control Center를 시작합니다. 키는 현재 PowerShell 프로세스와 그 하위 프로세스에서만 사용됩니다.
+
+```powershell
+$key = Read-Host "OpenAI API key" -AsSecureString
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $key).Password
+& .\src\Run-ControlCenter.cmd
+```
+
+**AI 대화** 탭에서 메시지를 입력하거나 **말하기**로 받아쓴 뒤 **보내기**를 누릅니다. 음성 인식은 Windows에 설치된 한국어 또는 영어 인식기를 사용합니다. 앱은 텍스트 메시지, 최근 대화, 현재 보정값과 CLI 명세를 OpenAI Responses API에 보냅니다. 기본 모델은 `gpt-5-mini`이며 필요하면 실행 전에 `OPENAI_MODEL`로 지정할 수 있습니다.
+
+예를 들어 “FOV를 조금 더 넓게 해줘”라고 입력하면 제안된 CLI 명령의 `command`와 `arguments`가 JSON으로 표시됩니다. **JSON 저장**으로 같은 내용을 파일로 내보낼 수 있습니다. **제안 적용**을 누르면 기존 명령 처리기가 값의 범위를 검사하고 적용합니다. 화면·마우스·FOV 보정 명령을 적용할 수 있으며, 나머지 CLI 기능은 대화에서 사용법을 안내받을 수 있습니다.
 
 ## 누적 자동맞춤
 

@@ -15,7 +15,7 @@ public sealed partial class MainForm
     private void OpenTab(int index)
     {
         if (WindowState == FormWindowState.Minimized ||
-            index < 0 || index > 3 || (index < 2 && targetPicker.SelectedItem is not WindowChoice)) return;
+            index < 0 || index >= pages.Length || (index < 2 && targetPicker.SelectedItem is not WindowChoice)) return;
         CloseQuickFilters(restoreFocus: false);
         if (dockAnimationTimer.Enabled)
         {

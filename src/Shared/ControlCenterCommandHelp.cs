@@ -54,7 +54,7 @@ internal static class ControlCenterCommandHelp
           redo-settings
 
         Panel, quick filters, and emergency curtain
-          open-panel --panel corrections|recording|auto-fit|data
+          open-panel --panel corrections|recording|auto-fit|data|assistant
           close-panel
           set-panel-expanded --expanded true|false
           set-correction-section-expanded --section display|mouse|fov --expanded true|false
