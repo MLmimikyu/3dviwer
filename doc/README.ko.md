@@ -66,6 +66,6 @@ Windows에 **.NET 8 x64 SDK**를 설치한 뒤 `src/Run-ControlCenter.cmd`를 �
 | 녹화와 데이터 | [창 녹화기](guides/WINDOW_RECORDER.md) · [개인정보 저장](guides/PRIVACY_STORAGE.md) |
 | 설계 | [아키텍처](ARCHITECTURE.md) · [누적 자동맞춤 설계](AUTO_FIT_OPTIONS.md) · [Calm Filter 설계도](calmfilter_architecture.svg) |
 | FOV 개발 | [핸드오프](FOV_HANDOFF.md) · [시행착오 보고서](FOV_EXPERIMENT_REPORT.md) |
-| 명세 | [Calm Filter 명세서 PDF](Calm_Filter_Specification.pdf) |
+| 명세 | [Calm Filter 명세서 PDF](report/Calm_Filter_CSE406.pdf) |
 
 실행 프로젝트는 [`src/`](../src/)에 있고 테스트 영상은 루트의 [`test-videos/`](../test-videos/)에서 찾을 수 있습니다.

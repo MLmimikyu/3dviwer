@@ -44,7 +44,7 @@ Use the **Recording (녹화)** tab to capture the selected window as an MP4. Whe
 
 ## Auto-fit
 
-In **Auto-fit (자동맞춤)**, use **Add Analysis JSON Files (분석 JSON 여러 개 추가)** to combine reports. The app counts each unique result once, even when copies have different filenames. It tunes brightness, color, mouse settings, and center enlargement when the report contains a reliable FOV estimate. Share your current settings as a hex string.
+In **Auto-fit (자동맞춤)**, use **Add Analysis JSON Files (분석 JSON 여러 개 추가)** to combine reports. The app counts each unique result once, even when copies have different filenames. It tunes brightness, color, mouse settings, and the FOV field-size setting when the report contains a reliable FOV estimate. Share your current settings as a hex string.
 
 ## Data
 
@@ -66,6 +66,6 @@ Use **Analyze Existing Video (기존 영상 분석)** in the **Data (데이터)*
 | Recording and data | [Window Recorder](doc/guides/WINDOW_RECORDER.md) · [Privacy Storage](doc/guides/PRIVACY_STORAGE.md) |
 | Design | [Architecture](doc/ARCHITECTURE.md) · [Auto-fit options](doc/AUTO_FIT_OPTIONS.md) · [Calm Filter diagram](doc/calmfilter_architecture.svg) |
 | FOV development | [Handoff](doc/FOV_HANDOFF.md) · [Experiment report](doc/FOV_EXPERIMENT_REPORT.md) |
-| Requirements | [Calm Filter specification (PDF)](doc/Calm_Filter_Specification.pdf) |
+| Requirements | [Calm Filter specification (PDF)](doc/report/Calm_Filter_CSE406.pdf) · [Documentation index](doc/README.md) |
 
 The runnable projects are in [`src/`](src/), and the sample recordings are in [`test-videos/`](test-videos/).

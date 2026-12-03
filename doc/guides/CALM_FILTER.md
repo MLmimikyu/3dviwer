@@ -2,7 +2,7 @@
 
 [프로젝트 홈](../../README.md) · [사용 설명서](../USER_GUIDE.md) · [아키텍처](../ARCHITECTURE.md)
 
-대상 창의 밝기와 색상을 읽어 색조 오버레이와 화면 중앙 기준점을 표시합니다. [Calm Filter 명세서](../Calm_Filter_Specification.pdf)
+대상 창의 밝기와 색상을 읽어 색조 오버레이와 화면 중앙 기준점을 표시합니다. [Calm Filter 명세서](../report/Calm_Filter_CSE406.pdf)
 
 ## 기능
 

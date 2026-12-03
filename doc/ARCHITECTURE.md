@@ -1,6 +1,6 @@
 # ■ 앱 아키텍처
 
-[프로젝트 홈](../README.md) · [사용 설명서](USER_GUIDE.md) · [명세서 PDF](Calm_Filter_Specification.pdf)
+[프로젝트 홈](../README.md) · [사용 설명서](USER_GUIDE.md) · [명세서 PDF](report/Calm_Filter_CSE406.pdf)
 
 `ControlCenter`는 .NET 8 WinForms 통합 실행 앱입니다. 화면 보정, 마우스 보정, 녹화, FOV 보정 프로젝트를 빌드 시 참조합니다. 대상 창을 고르면 각 기능에 같은 창을 전달합니다. 녹화 이후에는 로컬 영상과 JSON으로 분석 결과를 교환합니다. [프로젝트 참조](../src/ControlCenter/ControlCenter.csproj) · [대상 창 연결](../src/ControlCenter/MainForm.cs#L269)
 
@@ -112,7 +112,7 @@ WinForms와 Win32 호출, `win-x64` 패키지 조합은 Windows x64를 배포 �
 │   ├── USER_GUIDE.md                 실행과 사용 설명서
 │   ├── ARCHITECTURE.md               앱 구조와 분석 흐름
 │   ├── AUTO_FIT_OPTIONS.md          누적 자동맞춤 설계안
-│   ├── Calm_Filter_Specification.pdf  요구사항 명세서
+│   ├── report/                       과제 최종 보고서 및 LaTeX 소스
 │   ├── calmfilter_architecture.svg    화면 보정 설계도
 │   └── guides/                      기능별 안내
 └── test-videos/                      루트에서 바로 열 수 있는 테스트 자료
