@@ -184,3 +184,9 @@
 - [`c3e4338`](https://github.com/MLmimikyu/3dviwer/commit/c3e433889e6f2ed0c993a915bbf743717c57580c) Delete doc/Calm_Filter_Document.pdf — Mai Chi
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/10cdc90a6651...c3e433889e6f)
+
+## 2026-12-03 22:56 KST · `master` · juilleislearning
+
+- [`d25e8d1`](https://github.com/MLmimikyu/3dviwer/commit/d25e8d1807568c7e8842cea26eb87aa55e4e5896) Delete doc/Calm_Filter_LaTeX.tex — Mai Chi
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/c3e433889e6f...d25e8d180756)
