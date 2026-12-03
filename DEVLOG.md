@@ -178,3 +178,9 @@
 - [`10cdc90`](https://github.com/MLmimikyu/3dviwer/commit/10cdc90a6651ca72222edfacc848befee47aa387) Merge remote-tracking branch 'origin/master' — Shin Seong
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/89c6e6cd0fec...10cdc90a6651)
+
+## 2026-12-03 22:56 KST · `master` · juilleislearning
+
+- [`c3e4338`](https://github.com/MLmimikyu/3dviwer/commit/c3e433889e6f2ed0c993a915bbf743717c57580c) Delete doc/Calm_Filter_Document.pdf — Mai Chi
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/10cdc90a6651...c3e433889e6f)
