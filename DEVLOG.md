@@ -220,3 +220,9 @@
 - [`27615d5`](https://github.com/MLmimikyu/3dviwer/commit/27615d54dc19c551f58a788abc012e0578fcce67) Split correction comparisons into presentation GIFs — Shin Seong
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/25a0e2e70bbf...27615d54dc19)
+
+## 2026-12-04 03:01 KST · `master` · sungshen
+
+- [`df143f0`](https://github.com/MLmimikyu/3dviwer/commit/df143f06b548c289aa5035cdef532fe0298b53c9) Use unified recording for correction comparison GIFs — Shin Seong
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/27615d54dc19...df143f06b548)
