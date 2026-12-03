@@ -45,3 +45,27 @@ python -m fov.gp_workflow train clips.csv fov-model.npz
 ```
 
 평가 후 앱에서 시험하려면 실행 전에 `FOV_CLASSIFIER_GP_MODEL`에 모델 파일의 전체 경로를 지정합니다. 모델을 지정하지 않은 실행은 기존 기하 추정 결과를 사용합니다. 보정 폭이 15°를 넘거나 예측 표준편차가 5°를 넘으면 기하 결과를 사용합니다. 적용된 보정값은 `analysis.fov.score`에 도 단위로 기록되고 `uncertaintyDegrees`에 GP 예측 표준편차가 저장됩니다. 기존 `confidence`는 기하 적합 점수입니다. 이 저장소에는 학습된 모델 파일이 포함되어 있지 않습니다.
+
+
+### 수평 3차 왜곡에만 GP 적용
+
+흔들림이나 블러가 있다는 이유만으로 GP를 적용하면 기하 추정보다 오차가 커질 수 있습니다. `--horizontal-warp`로 모델을 학습하면, 아래 CSV에서 `condition=cubic_warp`로 표시한 클립의 잔차만 학습합니다. 각 학습 게임 또는 합성 장면의 기하 추정이 정답보다 중앙값 기준 1° 넘게 낮아야 합니다. 일반 회전·흔들림·블러·다른 왜곡 조건은 평가용으로 함께 넣을 수 있습니다.
+
+```csv
+game,video,hfov,kind,condition
+room-a,clips/a-warp.mp4,82,stationary,cubic_warp
+room-b,clips/b-warp.mp4,92,stationary,cubic_warp
+room-c,clips/c-warp.mp4,102,stationary,cubic_warp
+room-c,clips/c-wobble.mp4,102,stationary,wobble
+room-c,clips/c-move.mp4,,movement,translation
+```
+
+```sh
+python -m fov.gp_workflow evaluate clips.csv --horizontal-warp
+python -m fov.gp_workflow train clips.csv horizontal-warp.npz --horizontal-warp
+python -m fov.plugin new-clip.mp4 --gp-model horizontal-warp.npz
+```
+
+학습에는 왜곡 클립이 있는 게임 또는 장면이 최소 두 개, 게임별 제외 평가에는 최소 세 개가 필요합니다. 평가에는 조건별 평균 오차와 GP 적용 횟수도 표시됩니다. 실제 판별에는 `condition` 라벨이나 정답 각도를 전달하지 않습니다. 추적점에 서로 반대 방향의 수평 왜곡 역변환을 시험하고, 학습한 방향에서 회전 모델의 재투영 오차가 충분히 줄며 각도 변화가 GP와 맞을 때만 보정합니다. 예측 불확실성이 크거나 왜곡 근거가 없으면 기하 결과를 유지합니다. 기하 판별을 통과하지 못한 영상에는 GP도 각도를 반환하지 않습니다.
+
+앱에서 이 모델을 시험하려면 `FOV_CLASSIFIER_GP_MODEL`에 `horizontal-warp.npz`의 경로를 지정하세요. 새 선택 모델은 해당 적용 검사를 지원하는 버전에서만 열 수 있습니다. 기존 모델은 이전 실험의 재현에 사용할 수 있습니다.
