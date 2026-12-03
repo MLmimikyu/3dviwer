@@ -164,3 +164,9 @@
 - [`ffeedc1`](https://github.com/MLmimikyu/3dviwer/commit/ffeedc1783b9d9f40677062711a2f9504320f9ce) Delete doc/Calm_Filter_Specification-2.docx — Mai Chi
 
 [변경 비교](https://github.com/MLmimikyu/3dviwer/compare/9a7c10f3b512...ffeedc1783b9)
+
+## 2026-12-03 22:43 KST · `master` · juilleislearning
+
+- [`89c6e6c`](https://github.com/MLmimikyu/3dviwer/commit/89c6e6cd0fecdd756b5e0da02391de211e6f8667) Rename Calm_Filter_Specifications.pdf to Calm_Filter_Document.pdf — Mai Chi
+
+[변경 비교](https://github.com/MLmimikyu/3dviwer/compare/ffeedc1783b9...89c6e6cd0fec)
